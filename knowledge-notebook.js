@@ -7,9 +7,12 @@ const time=ms=>`${Math.floor(ms/60000)}:${String(Math.floor(ms/1000)%60).padStar
 export function sourceLabel(point){
   if(point.evidenceKind==='ai_search')return 'AI 搜索来源（待核对）';
   if(point.evidenceKind==='image_description')return `图集第 ${(point.imageIndex??0)+1} 张 · AI 图像描述（待核对）`;
+  if(point.evidenceKind==='frame_ocr'&&point.imageIndex!=null)return `图集第 ${point.imageIndex+1} 张 · AI 文字识别（待核对）`;
   if(point.evidenceKind==='live_video_description')return `图文第 ${(point.imageIndex??0)+1} 项 · AI 动态视频观察（待核对）`;
   if(point.evidenceKind==='omni_audio_video_summary')return 'Omni 音画理解（待核对）';
+  if(point.evidenceSource==='ocr_model')return 'AI 文字识别（待核对）';
   if(point.evidenceSource==='workflow_model')return 'AI 画面描述（待核对）';
+  if(point.evidenceSource==='parser')return '小红书笔记正文';
   return {user_summary:'你自己写的视频总结',asr_transcript:'视频语音',frame_ocr:'画面字幕',keyframe_description:'画面解析'}[point.evidenceKind]||'来源文字';
 }
 export function sourceQuoteHTML(point){
@@ -24,13 +27,14 @@ export function notebookReadModel(shown,capture={}){
   const claims=Array.isArray(shown.claims)?shown.claims:[];
   claims.forEach((claim,index)=>{
     const point={...claim,number:index+1};let key=null,map=null;
-    if(['image_description','live_video_description'].includes(claim.evidenceKind)){
-      const prefix=claim.evidenceKind==='image_description'?'image':'live-video';
+    if(['image_description','frame_ocr','live_video_description'].includes(claim.evidenceKind)){
+      const prefix=claim.evidenceKind==='image_description'?'image':claim.evidenceKind==='frame_ocr'&&String(claim.evidenceId||'').startsWith('image-ocr:')?'image-ocr':'live-video';
       const match=String(claim.evidenceId||'').match(new RegExp(`^${prefix}:(\\d+)$`));
       const imageIndex=Number.isInteger(claim.imageIndex)?claim.imageIndex:match?Number(match[1]):null;
-      const images=prefix==='image'?capture.imageEvidence:capture.liveVideoEvidence;
-      if(imageIndex!=null&&(!claim.evidenceId||claim.evidenceId===`${prefix}:${imageIndex}`)&&images?.some(x=>x.imageIndex===imageIndex&&(!claim.evidenceQuote||x.text?.includes(claim.evidenceQuote)))){
-        key=`${prefix}:${imageIndex}`;map=imagePoints;
+      const images=prefix==='live-video'?capture.liveVideoEvidence:capture.imageEvidence;
+      const evidenceText=image=>prefix==='image-ocr'?image.visibleText:prefix==='image'?image.text:image.text;
+      if(imageIndex!=null&&(!claim.evidenceId||claim.evidenceId===`${prefix}:${imageIndex}`)&&images?.some(x=>x.imageIndex===imageIndex&&(!claim.evidenceQuote||evidenceText(x)?.includes(claim.evidenceQuote)))){
+        key=`${prefix==='image-ocr'?'image':prefix}:${imageIndex}`;map=imagePoints;
       }
     }else if(claim.evidenceKind==='omni_audio_video_summary'&&capture.videoAnalysis?.provider==='bailian_omni_video_url'){
       const hits=(capture.videoEvidence||[]).map((x,n)=>({x,id:`vision:${n}`})).filter(({x,id})=>x.kind==='omni_audio_video_summary'&&claim.evidenceId===id&&x.startMs===claim.startMs&&x.endMs===claim.endMs&&(!claim.evidenceQuote||x.text?.includes(claim.evidenceQuote)));

@@ -91,12 +91,13 @@ export function captureEntry(input,state,now=new Date()){
   return {capture,knowledge};
 }
 
-export const captureHasEvidence=capture=>Boolean(clip(capture?.shareText,1)||clip(capture?.manualSummary,1)||clip(capture?.transcript?.text,1)||(Array.isArray(capture?.videoEvidence)&&capture.videoEvidence.some(x=>clip(x?.text,1)))||(Array.isArray(capture?.imageEvidence)&&capture.imageEvidence.some(x=>clip(x?.text,1)))||(Array.isArray(capture?.liveVideoEvidence)&&capture.liveVideoEvidence.some(x=>x?.status==='analyzed'&&clip(x?.text,1))));
+export const captureHasEvidence=capture=>Boolean(clip(capture?.noteBody,1)||clip(capture?.shareText,1)||clip(capture?.manualSummary,1)||clip(capture?.transcript?.text,1)||(Array.isArray(capture?.videoEvidence)&&capture.videoEvidence.some(x=>clip(x?.text,1)))||(Array.isArray(capture?.imageEvidence)&&capture.imageEvidence.some(x=>clip(x?.text,1)))||(Array.isArray(capture?.liveVideoEvidence)&&capture.liveVideoEvidence.some(x=>x?.status==='analyzed'&&clip(x?.text,1))));
 export const captureForKnowledge=(state,id)=> (state.captures||[]).find(c=>c.knowledgeId===id)||null;
 
 export function captureEvidence(capture){
   const pieces=[];
   if(capture?.shareText?.trim())pieces.push({id:'user-text',kind:'user_text',text:clip(capture.shareText,8000)});
+  if(typeof capture?.noteBody==='string'&&capture.noteBody.trim())pieces.push({id:'note-body',kind:'user_text',text:clip(capture.noteBody,4000),evidenceSource:'parser'});
   if(capture?.manualSummary?.trim())pieces.push({id:'user-summary',kind:'user_summary',text:clip(capture.manualSummary,2000),evidenceSource:'user_provided'});
   const transcript=capture?.transcript;
   if(transcript?.text?.trim()&&transcriptQuality(transcript.text).status!=='suspected_music'){

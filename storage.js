@@ -66,6 +66,7 @@ export function normalizeStore(data){
       for(const m of c.sourceMedia){const key=m.kind==='image_post'?`image:${m.imageIndex}`:`frame:${m.segmentId}`;if(!['image_post','video_frame'].includes(m.kind)||!/^source-[a-f0-9]{64}$/.test(m.thumbnailId)||!/^[a-f0-9-]{36}$/i.test(m.sourceJobId)||!Number.isInteger(m.sourceIndex)||m.sourceIndex<0||m.sourceIndex>11||m.kind==='image_post'&&(!Number.isInteger(m.imageIndex)||m.imageIndex<0||m.imageIndex>11)||m.kind==='video_frame'&&(!id(m.segmentId))||seen.has(key))throw Error('来源配图缓存引用无效。');seen.add(key);}
     }
     if(typeof c.knowledgeId!=='string'||typeof c.shareText!=='string'||typeof c.rawUrl!=='string'||typeof c.status!=='string')throw new Error('分享收件箱格式无效。');
+    if(c.noteBody!=null&&(typeof c.noteBody!=='string'||c.noteBody.length>4000))throw new Error('平台笔记正文格式无效。');
     if(c.manualSummary!=null&&(typeof c.manualSummary!=='string'||c.manualSummary.length>2000))throw new Error('个人视频总结格式无效。');
     if(c.manualContentType!=null&&typeof c.manualContentType!=='string')throw new Error('个人视频总结分类无效。');
     if(c.videoAnalysis?.frameCapture!=null){const f=c.videoAnalysis.frameCapture;if(!['requested','cached','failed'].every(k=>Number.isInteger(f[k])&&f[k]>=0&&f[k]<=12)||f.cached+f.failed>f.requested)throw new Error('Omni 取帧统计无效。');}

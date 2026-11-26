@@ -51,7 +51,7 @@ export function validateSourceExtrasShape(item){
   for(const [key,max] of [['subject',80],['statement',300],['conditions',200]])if(typeof x[key]!=='string'||x[key].length>max)throw Error('作者说法文字格式无效。');
  }
 }
-const evidenceLabel=r=>r.evidenceSource==='workflow_model'?'AI画面观察 · 待核对':r.evidenceSource==='ocr_model'?'AI识别字幕 · 待核对':r.evidenceKind==='asr_transcript'?'语音转写 · 待核对':'来源文字';
+const evidenceLabel=r=>r.evidenceSource==='workflow_model'?'AI画面观察 · 待核对':r.evidenceSource==='ocr_model'?'AI图片文字识别 · 待核对':r.evidenceKind==='user_text'&&r.evidenceSource==='parser'?'小红书笔记正文':r.evidenceKind==='asr_transcript'?'语音转写 · 待核对':'来源文字';
 export function sourceBriefHTML(b,{draft=true,durationMs=null}={}){
  if(!b)return '';
  return `<section class="source-brief"><span class="small muted">内容简介 · ${draft?'AI整理，待核对':'已核对保存'}</span><h2>${esc(b.title)}</h2>${Number.isFinite(durationMs)&&durationMs>0?`<p class="small muted">原视频时长：${Math.floor(durationMs/60000)}分${Math.round(durationMs/1000)%60}秒</p>`:''}<p>${esc(b.summary)}</p><div class="tags"><span class="badge">${esc(BRIEF_TYPES[b.primaryType])}</span>${b.tags.map(t=>`<span class="badge">${esc(t)}</span>`).join('')}</div>${b.futureUses.length?`<p class="small muted">以后可用于：${b.futureUses.map(x=>esc(FUTURE_USES[x])).join('、')}（不等于已允许自动推荐）</p>`:''}${b.uncertainties.length?`<p class="small muted">待确认：${b.uncertainties.map(esc).join('；')}</p>`:''}<details><summary>查看简介依据</summary>${b.references.map(r=>`<p class="small muted">${esc(evidenceLabel(r))}</p><blockquote>${esc(r.evidenceQuote)}</blockquote>`).join('')}</details></section>`;

@@ -50,7 +50,7 @@ export function nextIngestSettings(state,input,now=new Date()){
 }
 const autoPlatforms=new Set(['douyin','xiaohongshu','bilibili']);
 export const supportedAutoCapture=capture=>autoPlatforms.has(capture?.platform)&&Boolean(capture.rawUrl);
-export const preferVideoIngest=capture=>supportedAutoCapture(capture)&&!capture?.transcript&&!(Array.isArray(capture?.videoEvidence)&&capture.videoEvidence.length)&&!(Array.isArray(capture?.imageEvidence)&&capture.imageEvidence.length)&&!(capture?.liveVideoEvidence||[]).some(x=>x.status==='analyzed'&&x.text);
+export const preferVideoIngest=capture=>supportedAutoCapture(capture)&&!capture?.noteBody&&!capture?.transcript&&!(Array.isArray(capture?.videoEvidence)&&capture.videoEvidence.length)&&!(Array.isArray(capture?.imageEvidence)&&capture.imageEvidence.length)&&!(capture?.liveVideoEvidence||[]).some(x=>x.status==='analyzed'&&x.text);
 
 async function api(path,config,{method='GET',body,fetchImpl=fetch,timeoutMs=18000}={}){
   const base=allowedIngestBase(config?.base);
@@ -108,7 +108,8 @@ export function applyIngestResult(state,captureId,result,now=new Date()){
       const modelTokenUsage=item?.modelTokenUsage&&typeof item.modelTokenUsage==='object'?Object.fromEntries(Object.entries(item.modelTokenUsage).filter(([k,v])=>/^[a-z_]{1,40}$/.test(k)&&Number.isFinite(Number(v))).slice(0,8).map(([k,v])=>[k,Number(v)])):null;
       return [{id:`live-video:${imageIndex}`,imageIndex,durationMs:item.durationMs!=null&&Number.isFinite(Number(item.durationMs))?Number(item.durationMs):null,status,text,confidence:['high','medium','low'].includes(item?.confidence)?item.confidence:'low',evidenceSource:'workflow_model',reason:['duration_unsupported','no_video_address','media_invalid','live_video_too_large','media_unavailable','analysis_failed'].includes(item?.reason)?item.reason:null,modelInvoked:item?.modelInvoked===true,modelTokenUsage,coverThumbnail}];
     }):[];
-    if(!hasTranscript&&!videoEvidence.length&&!imageEvidence.length&&!liveVideoEvidence.some(x=>x.status==='analyzed')&&!String(capture.shareText||'').trim())throw new Error('云端没有返回可核对的语音、画面、图集或笔记正文。');
+    if(typeof result.noteBody==='string')capture.noteBody=result.noteBody.trim().slice(0,4000);
+    if(!capture.noteBody&&!hasTranscript&&!videoEvidence.length&&!imageEvidence.length&&!liveVideoEvidence.some(x=>x.status==='analyzed')&&!String(capture.shareText||'').trim())throw new Error('云端没有返回可核对的语音、画面、图集或笔记正文。');
     capture.ingestStatus='transcribed';capture.ingestError='';capture.previewRetentionDays=result.previewRetentionDays===PREVIEW_RETENTION_DAYS?PREVIEW_RETENTION_DAYS:2;
     capture.lastIngestAttempt={id:String(result.diagnostics?.attemptId||capture.ingestJobId||'').slice(0,80),pipelineVersion:String(result.diagnostics?.pipelineVersion||'').slice(0,80),stage:'complete',reason:'',updatedAt:result.updatedAt||now.toISOString()};
     capture.resolvedSource={provider:String(result.source?.provider||'').slice(0,40),platform:String(result.source?.platform||'').slice(0,40),contentId:String(result.source?.contentId||'').slice(0,100),title:String(result.source?.title||'').slice(0,180),creatorName:String(result.source?.creatorName||'').slice(0,120),description:String(result.source?.description||'').slice(0,2000),durationMs:Number(result.source?.durationMs)||null,retrievedAt:result.source?.retrievedAt||now.toISOString()};
@@ -131,7 +132,8 @@ export function applyIngestResult(state,captureId,result,now=new Date()){
     capture.actionSegments=actionSegments;
     const visualProvider=['bailian_video_workflow','bailian_video_url','bailian_omni_video_url'].includes(result.analysis?.provider);
     capture.videoAnalysis=visualProvider?{provider:result.analysis.provider,evidenceTrust:result.analysis?.evidenceTrust||'parser',model:String(result.analysis?.model||'').slice(0,80),modelTokenUsage:result.analysis?.modelTokenUsage&&typeof result.analysis.modelTokenUsage==='object'?{input:Number(result.analysis.modelTokenUsage.prompt_tokens)||0,output:Number(result.analysis.modelTokenUsage.completion_tokens)||0}:null,...(result.analysis?.frameCapture?{frameCapture:Object.fromEntries(['requested','cached','failed'].filter(k=>Number.isFinite(Number(result.analysis.frameCapture[k]))).map(k=>[k,Number(result.analysis.frameCapture[k])]))}:{}),createdAt:now.toISOString()}:null;
-    capture.imageAnalysis=result.analysis?.provider==='douyin_image_post'?{provider:'douyin_image_post',evidenceTrust:'workflow_model',model:String(result.analysis?.model||'').slice(0,80),imagesAnalyzed:imageEvidence.length,liveVideoCount:liveVideoEvidence.length,liveVideosAnalyzed:liveVideoEvidence.filter(v=>v.status==='analyzed').length,liveVideoModelCalls:liveVideoEvidence.filter(v=>v.modelInvoked).length,liveVideoModelTokenUsage:liveVideoEvidence.reduce((sum,v)=>{if(v.modelTokenUsage)for(const[k,n]of Object.entries(v.modelTokenUsage))sum[k]=(sum[k]||0)+n;return sum;},{}),createdAt:now.toISOString()}:null;
+    const imagePostProvider=['douyin_image_post','xiaohongshu_image_post'].includes(result.analysis?.provider);
+    capture.imageAnalysis=imagePostProvider?{provider:result.analysis.provider,evidenceTrust:'workflow_model',model:String(result.analysis?.model||'').slice(0,80),imagesAnalyzed:imageEvidence.length,liveVideoCount:liveVideoEvidence.length,liveVideosAnalyzed:liveVideoEvidence.filter(v=>v.status==='analyzed').length,liveVideoModelCalls:liveVideoEvidence.filter(v=>v.modelInvoked).length,liveVideoModelTokenUsage:liveVideoEvidence.reduce((sum,v)=>{if(v.modelTokenUsage)for(const[k,n]of Object.entries(v.modelTokenUsage))sum[k]=(sum[k]||0)+n;return sum;},{}),createdAt:now.toISOString()}:null;
     const checked=result.cardDraft?validateKnowledgeImport({status:'ok',card:result.cardDraft},capture):null;
     capture.cardDraft=checked?.ok?checked.card:null;
     capture.ingestWarning=String(result.workflowWarning||(!capture.cardDraft?result.cardError||'逐字稿已保存，知识卡可在 App 内重新整理。':'')).slice(0,500);
@@ -139,8 +141,8 @@ export function applyIngestResult(state,captureId,result,now=new Date()){
     if(knowledge&&knowledge.status==='inbox'){
       knowledge.title=capture.resolvedSource.title||knowledge.title;
       knowledge.sourceTitle=capture.resolvedSource.creatorName||knowledge.sourceTitle;
-      const noteOnly=result.analysis?.provider==='note_text',imageOnly=result.analysis?.provider==='douyin_image_post';
-      knowledge.text=capture.cardDraft?(imageOnly?'抖音图文已分析，知识卡草稿等待你核对。':noteOnly?'笔记正文已整理成知识卡草稿，等待你核对。':'视频已解析，知识卡草稿等待你核对。'):imageOnly?'图集已完成 AI 画面观察，可再次尝试整理知识卡。':hasTranscript?'视频已转成文字，可再次尝试整理知识卡。':noteOnly?'笔记正文已保存，可整理成知识卡。':'视频画面已解析，可再次尝试整理知识卡。';
+      const noteOnly=result.analysis?.provider==='note_text',imageOnly=imagePostProvider;
+      knowledge.text=capture.cardDraft?(imageOnly?'图文图片已完成 AI 观察，知识卡草稿等待你核对。':noteOnly?'笔记正文已整理成知识卡草稿，等待你核对。':'视频已解析，知识卡草稿等待你核对。'):imageOnly?'图文图片已完成 AI 观察，可再次尝试整理知识卡。':hasTranscript?'视频已转成文字，可再次尝试整理知识卡。':noteOnly?'笔记正文已保存，可整理成知识卡。':'视频画面已解析，可再次尝试整理知识卡。';
       knowledge.updatedAt=now.toISOString();
     }
   }

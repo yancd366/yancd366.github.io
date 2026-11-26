@@ -2,7 +2,7 @@
 // 旧条目不改写：来源类型和可信级别从已有字段推出来；新条目在保存时写入 sourceKind / topics。纯函数。
 export const SOURCE_KINDS = { video: '视频', image_post: '图文', text: '分享文字', book: '书', web_search: 'AI 搜索', self: '自己的想法' };
 // 由高到低。后两级界面必须标「待核对」，默认不参与安排。
-export const TRUST_LEVELS = { user_provided: '你提供的原文', parser: '平台字幕 / 语音转写', workflow_model: 'AI 画面描述（待核对）', ai_search: 'AI 搜索摘要（待核对）' };
+export const TRUST_LEVELS = { user_provided: '你提供的原文', parser: '平台正文 / 字幕 / 语音转写', workflow_model: 'AI 画面描述（待核对）', ai_search: 'AI 搜索摘要（待核对）' };
 const TRUST_ORDER = ['user_provided', 'parser', 'workflow_model', 'ai_search'];
 export const lowTrust = trust => trust === 'workflow_model' || trust === 'ai_search';
 const VIDEO_PLATFORMS = new Set(['douyin', 'xiaohongshu', 'bilibili']);
@@ -25,7 +25,7 @@ export function entryKind(k, capture) {
 // 一条知识的可信级别取其中最弱的一条依据。
 export function entryTrust(k, kind = k?.sourceKind) {
   if (kind === 'web_search') return 'ai_search';
-  const levels = (k?.claims || []).map(c => c.evidenceSource === 'workflow_model' ? 'workflow_model' : ['asr_transcript', 'frame_ocr', 'platform_subtitle'].includes(c.evidenceKind) ? 'parser' : 'user_provided');
+  const levels = (k?.claims || []).map(c => ['workflow_model','ocr_model'].includes(c.evidenceSource) ? 'workflow_model' : c.evidenceSource === 'parser' || ['asr_transcript', 'frame_ocr', 'platform_subtitle'].includes(c.evidenceKind) ? 'parser' : 'user_provided');
   return levels.reduce((worst, x) => TRUST_ORDER.indexOf(x) > TRUST_ORDER.indexOf(worst) ? x : worst, 'user_provided');
 }
 
