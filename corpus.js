@@ -32,7 +32,7 @@ export function entryTrust(k, kind = k?.sourceKind) {
 // 全部已确认条目，按更新时间新到旧；不设数量上限。
 export function corpusEntries(state) {
   const caps = new Map((state.captures || []).map(c => [c.id, c]));
-  return (state.knowledge || []).filter(k => k.status === 'saved').map(k => {
+  return (state.knowledge || []).filter(k => k.status === 'saved' && !k.linkOnly).map(k => {
     const capture = caps.get(k.captureId), kind = entryKind(k, capture);
     return { id: k.id, title: k.title, summary: k.text, kind, trust: entryTrust(k, kind), topics: normalizeTopics(k.topics), book: capture?.book || k.book || null, contentType:k.contentType||null,
       claims: (k.claims || []).map(c => ({ text: c.text, quote: c.evidenceQuote || '' })), planPoints:(k.planPoints||[]).map(p=>({kind:p.kind,text:p.text,quote:p.evidenceQuote||''})), activityIds: k.activityIds || [],

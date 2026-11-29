@@ -17,7 +17,8 @@ export function sourceLabel(point){
 }
 export function sourceQuoteHTML(point){
   const links=point.evidenceKind==='ai_search'&&Array.isArray(point.sources)?point.sources.filter(s=>safeURL(s.url)):[];
-  return `<details class="notebook-source"><summary>${esc(sourceLabel(point))}${Number.isFinite(point.startMs)?` ${time(point.startMs)}`:''} · 查看依据</summary>${links.length?links.map(s=>`<a href="${esc(safeURL(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.title||s.site||'查看来源')}</a>`).join('；'):`<blockquote>${esc(point.evidenceQuote||'这条旧笔记未记录逐字引证，请打开来源核对。')}</blockquote>`}</details>`;
+  const origin=Number.isInteger(point.imageIndex)?`第 ${point.imageIndex+1} 张 · ${point.evidenceKind==='frame_ocr'?'识别文字':'AI 观察'}`:sourceLabel(point);
+  return `<details class="notebook-source"><summary><span>查看依据</span></summary><p class="source-quote-label">${esc(origin)}${Number.isFinite(point.startMs)?` ${time(point.startMs)}`:''}</p>${links.length?links.map(s=>`<a href="${esc(safeURL(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.title||s.site||'查看来源')}</a>`).join('；'):`<blockquote>${esc(point.evidenceQuote||'这条旧笔记未记录逐字引证，请打开来源核对。')}</blockquote>`}</details>`;
 }
 export function notebookPointsHTML(points){
   return points.map(p=>`<section class="notebook-point"><div class="notebook-point-heading"><span class="notebook-number">${String(p.number).padStart(2,'0')}</span><strong>${esc(p.text)}</strong></div>${sourceQuoteHTML(p)}</section>`).join('');

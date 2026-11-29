@@ -94,6 +94,14 @@ export function captureEntry(input,state,now=new Date()){
 export const captureHasEvidence=capture=>Boolean(clip(capture?.noteBody,1)||clip(capture?.shareText,1)||clip(capture?.manualSummary,1)||clip(capture?.transcript?.text,1)||(Array.isArray(capture?.videoEvidence)&&capture.videoEvidence.some(x=>clip(x?.text,1)))||(Array.isArray(capture?.imageEvidence)&&capture.imageEvidence.some(x=>clip(x?.text,1)))||(Array.isArray(capture?.liveVideoEvidence)&&capture.liveVideoEvidence.some(x=>x?.status==='analyzed'&&clip(x?.text,1))));
 export const captureForKnowledge=(state,id)=> (state.captures||[]).find(c=>c.knowledgeId===id)||null;
 
+export function saveLinkBookmark(state,captureId,now=new Date()){
+  const capture=state.captures.find(c=>c.id===captureId),knowledge=state.knowledge.find(k=>k.id===capture?.knowledgeId);
+  if(!canonicalCaptureURL(capture?.rawUrl)||!knowledge||knowledge.status!=='inbox'||capture.ingestStatus==='queued'||capture.cardDraft)throw Error('这条链接当前不能转为仅收藏，可返回原卡查看。');
+  const title=knowledge.title===captureTitle(capture)?clip(capture.shareText?.split('\n')[0],120)||knowledge.title:knowledge.title;
+  Object.assign(knowledge,{status:'saved',title,text:capture.userNote||'',linkOnly:true,useInPlanning:false,updatedAt:date(now)});
+  return knowledge;
+}
+
 export function captureEvidence(capture){
   const pieces=[];
   if(capture?.shareText?.trim())pieces.push({id:'user-text',kind:'user_text',text:clip(capture.shareText,8000)});
@@ -212,6 +220,7 @@ export function applyKnowledgeCard(state,captureId,card,now=new Date()){
   if(!capture)throw new Error('找不到这条来源，请刷新后重试。');
   const knowledge=(state.knowledge||[]).find(k=>k.id===capture.knowledgeId);
   if(!knowledge)throw new Error('找不到对应的知识卡，请刷新后重试。');
+  delete knowledge.linkOnly;
   Object.assign(knowledge,{status:'saved',title:clip(card.title,120),text:clip(card.summary,700)||card.claims.map(c=>c.text).join('；'),url:capture.rawUrl,sourceTitle:clip(capture.sourceTitle,180)||capturePlatforms[capture.platform],activityIds:card.activityLinks.map(x=>x.activityId),claims:card.claims,activityLinks:card.activityLinks,contentType:CONTENT_TYPES[card.contentType]?card.contentType:null,planPoints:Array.isArray(card.planPoints)?card.planPoints.slice(0,8):[],topics:normalizeTopics(card.topics),sourceKind:entryKind({},capture),updatedAt:date(now)});
   Object.assign(capture,{status:'card_created',cardDraft:null,updatedAt:date(now)});
   if(card.sourceBrief)knowledge.sourceBrief=structuredClone(card.sourceBrief);
@@ -230,6 +239,7 @@ export function saveManualVideoSummary(state,captureId,input,now=new Date()){
   if(summary.length<8)throw new Error('请至少写 8 个字，说明视频内容或你想记住什么。');
   const knowledge=(state.knowledge||[]).find(k=>k.id===capture.knowledgeId);
   if(!knowledge)throw new Error('找不到这条视频对应的知识卡。');
+  delete knowledge.linkOnly;
   capture.manualSummary=summary;
   capture.manualContentType=contentType;
   capture.status='card_created';

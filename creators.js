@@ -24,7 +24,7 @@ export function creatorNameOf(knowledge,capture){
 }
 export const creatorKeyOf=name=>squash(name);
 
-const savedCards=state=>(state.knowledge||[]).filter(k=>k.status==='saved');
+const savedCards=state=>(state.knowledge||[]).filter(k=>k.status==='saved'&&!k.linkOnly);
 const captureById=state=>{const m=new Map();for(const c of state.captures||[])m.set(c.id,c);return m;};
 
 // 把已确认知识卡按创作者归组。只有能识别出创作者的卡才进组；平台占位名的卡被跳过。
