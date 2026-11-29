@@ -1,3 +1,4 @@
+import {clipObservationMessages} from './clip-evidence.js';
 // Device-key ("direct") mode: the browser holds the API key and calls the model itself, so AI works
 // even when the Mac proxy is unreachable (e.g. away from home on a static HTTPS host). This mirrors
 // scripts/ai-core.mjs; the context building and validation still live in ai.js next to the local data.
@@ -77,6 +78,7 @@ function parseReply(content) {
 
 // Same shape as the server's skillMessages: prompt + input, then one repair turn if validation failed.
 export function directMessages(skill, input, repair) {
+  if(skill==='clip-observe')return clipObservationMessages(skillPrompts[skill],input);
   const messages = buildMessages(skillPrompts[skill], input);
   if (repair) messages.push({ role: 'assistant', content: JSON.stringify(repair.reply) },
     { role: 'user', content: `程序校验未通过：\n${repair.errors.map(e => `- ${e}`).join('\n')}\n请修正这些问题，重新输出完整的 JSON 对象。` });

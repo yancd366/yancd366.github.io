@@ -8,3 +8,16 @@
 @media(max-width:700px){.topbar .assistant-launch{margin-left:auto}.topbar .assistant-launch+.avatar{margin-left:0}.assistant-mode>main{margin:0}.assistant-heading{padding:6px 12px}.assistant-messages{padding:20px 16px 24px}#assistant-form{margin-left:16px;margin-right:16px}.assistant-mode~#toast,#toast:has(+.assistant-mode){bottom:110px}}@media(max-width:360px){#assistant-form{margin-left:12px;margin-right:12px}.assistant-heading{padding-left:8px;padding-right:8px}}
 
 .assistant-candidate label small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+
+.assistant-plan-preview{margin-top:12px;padding:14px;border:1px solid #dbe5de;border-radius:14px;background:#f3f7f4}
+.assistant-plan-preview summary{font-weight:650;color:#315140;padding:4px 0;cursor:pointer}
+.assistant-plan-preview ol{margin:8px 0 14px;padding-left:22px}
+.assistant-plan-preview li{padding:7px 0;border-bottom:1px solid #e0e7e2}
+.assistant-plan-preview li small{display:block;color:var(--muted);font-size:13px}
+.assistant-plan-edit{margin-top:6px}
+.assistant-plan-edit summary{min-height:44px;align-content:center;font-size:13px}
+.assistant-plan-preview form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;margin-top:6px}
+.assistant-plan-preview form label{margin:0;font-size:13px}
+.assistant-plan-preview form input{font-size:16px;margin-top:4px;min-height:44px}
+.assistant-plan-preview form button{white-space:nowrap}
+@media(max-width:380px){.assistant-plan-preview form{grid-template-columns:1fr}}

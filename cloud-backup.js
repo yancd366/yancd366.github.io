@@ -20,7 +20,7 @@ export function cloudTextState(state){
   const roots=Object.fromEntries(ROOTS.filter(k=>Object.hasOwn(state||{},k)).map(k=>[k,state[k]]));
   roots.settings=Object.fromEntries(SETTINGS.filter(k=>Object.hasOwn(state?.settings||{},k)).map(k=>[k,state.settings[k]]));
   const clean=sanitizeForExport(normalizeStore(scrub(roots)));
-  delete clean.draft;delete clean.studioDraft;delete clean.parkedStudioDraft;
+  delete clean.draft;delete clean.studioDraft;delete clean.parkedStudioDraft;delete clean.plannedRunDraft;
   const result=Object.fromEntries(ROOTS.filter(k=>Object.hasOwn(clean,k)).map(k=>[k,clean[k]]));
   if(new TextEncoder().encode(JSON.stringify(result)).length>MAX_CLOUD_TEXT_BYTES)throw Error('文字备份超过 5 MB，请先导出本机备份并整理范围。');
   return result;

@@ -19,6 +19,7 @@ export function normalizeStore(data){
   if(!data||data.schemaVersion!==1||typeof data.profile!=='object')throw new Error('备份版本或档案格式无效。');
   const base=initialState(),s=structuredClone(data);
   if(s.studioDraft!=null){validateStudioShape(s.studioDraft);if(!s.draft)s.draft=s.studioDraft;else s.parkedStudioDraft=s.studioDraft;delete s.studioDraft;}
+  if(s.plannedRunDraft&&!s.draft){s.draft=s.plannedRunDraft;delete s.plannedRunDraft;}
   validateStudioShape(s.parkedStudioDraft);
   if(s.dailyPractice!=null)validateDaily(s.dailyPractice);
   validateScenesStore(s);

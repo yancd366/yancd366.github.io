@@ -155,7 +155,7 @@ export function checkPlanStart(plan, profile) {
   const block=safetyBlock(profile,plan.request);if(block)return block;
   if(plan.safetyContext&&plan.safetyContext!==safetyContext(profile,plan.request))return '身体档案或训练经历已变化，请重新生成安排。';
   // 收藏载入的安排和 AI 安排一样，只按安全 / 场地 / 器械过滤，不再套本地规则的重点筛选。
-  const ok = (i, test) => { const a = activities.find(x => x.id === i.activityId); return Boolean(a) && (i.manual ? !safetyBlock(profile, plan.request) && manualEligible(a, plan.request, profile) : test(a)); };
+  const ok = (i, test) => { if(i.addedDuringTraining&&i.manual&&i.activityId===null&&i.customName)return true; const a = activities.find(x => x.id === i.activityId); return Boolean(a) && (i.manual ? !safetyBlock(profile, plan.request) && manualEligible(a, plan.request, profile) : test(a)); };
   if (plan.source === 'ai' || plan.source === 'saved') return plan.items.some(i => !ok(i, a => aiEligible(a, plan.request, profile))) ? '器械或动作条件已经变化，请撤下旧安排后重新生成。' : null;
   if (plan.items.some(i => !ok(i, a => eligible(a, plan.request, profile)))) return '器械或动作条件已经变化，请撤下旧安排后重新生成。';
   return null;

@@ -1,3 +1,7 @@
+import {loadAssistantPlan} from './assistant-plan.js';
+import {listClips,readClip,writeClip,deleteClip,inspectClip,clipFrames} from './training-clips.js';
+import {validateClipObservation} from './clip-evidence.js';
+import {canAddTrainingItem,liveTrainingBlock,addTrainingItem,trainingAddHTML,trainingAddResults} from './training-add.js';
 import { activities, goals, places, equipmentLabels, sources, relations, bodyRegions, regionLabel, systems } from './catalog.js';
 import { initialState, STORE_KEY, SCHEMA_VERSION, createPlan, replaceItem, finishSession, updateNote, checkPlanStart, safeURL, uid } from './domain.js';
 import { esc, icon, badge, dateText, elapsedText } from './ui.js';
@@ -132,6 +136,121 @@ function paintDwell(){
   dwellClock=updateViewDwell(dwellClock,key,page==='today'&&!document.hidden);
   if($('#action-dwell'))$('#action-dwell').textContent=viewDwellText(dwellClock);
 }
+// An insertion leaves the active item in place. Preserve draft entries when its form is redrawn.
+function repaintTrainingAddition(){
+  const form=$('#set-form');
+  const fields=form?new FormData(form):null;
+  const details=$('.run-all')?.open,scroll=window.scrollY;
+  $('#sheet').close();
+  render();
+  const current=$('#set-form');
+  if(fields&&current?.dataset.item===form.dataset.item){
+    for(const [key,value] of fields){const field=current.elements.namedItem(key);if(field)field.value=value;}
+  }
+  if(details&&$('.run-all'))$('.run-all').open=true;
+  window.scrollTo(0,scroll);
+}
+let clipPreviewURL;
+const busyClips=new Set();
+
+function clearClipPreview(){
+  if(clipPreviewURL)URL.revokeObjectURL(clipPreviewURL);
+  clipPreviewURL=null;
+}
+function clipCaptureDialog(position){
+  showModal('留一段视频，练后识别',`<form id="training-clip-form" data-plan="${esc(state.draft.id)}">
+    <input type="hidden" name="position" value="${esc(position)}">
+    <label class="secondary clip-picker">拍短片<input type="file" name="camera" accept="video/*" capture="environment"></label>
+    <label class="secondary clip-picker">从相册选择<input type="file" name="file" accept="video/*"></label>
+    <p class="small muted" data-clip-file>选一段 1～20 秒、35 MB 以内的短片。</p>
+    <label>备注或临时动作名（可选）<input name="name" maxlength="80"></label>
+    <label class="checkbox-line"><input name="addItem" type="checkbox">加到本次清单，方便记录我自己练的组次</label>
+    <p class="helper left">短片先存在当前设备，练完到「记录 → 训练短片」查看。</p>
+    <p class="notice error" data-clip-error hidden></p>
+    <button class="primary full" type="submit">留到练后处理</button>
+  </form>`);
+}
+async function clipInbox(){
+  const scope=scopeMediaKey(accountScope);
+  showModal('训练短片','<p id="clip-loading">正在读取本机短片…</p>');
+  const loading=$('#clip-loading'),rows=await listClips(scope);
+  if(!$('#sheet').open||!loading?.isConnected||accountLocked||!currentAccountMatches())return;
+  showModal('训练短片',rows.length?rows.sort((a,b)=>b.date.localeCompare(a.date)).map(row=>`<div class="run-add-row"><div><strong>${esc(row.name)}</strong><p class="small muted">${row.resolved?'已核对':row.intake?'待核对':'待识别'} · ${new Date(row.date).toLocaleDateString('zh-CN')}</p></div><button class="secondary" data-training-clip="${esc(row.id)}">查看</button></div>`).join(''):'<p class="muted">还没有训练短片。</p>');
+}
+function clipLinkTarget(s,row){
+  const session=s.sessions.find(x=>x.id===row.planId);
+  return session?.items.find(x=>x.trainingClipId===row.id&&x.status==='completed'&&x.activityId===null);
+}
+async function clipDetail(id){
+  const scope=scopeMediaKey(accountScope);
+  showModal('训练短片','<p id="clip-loading">正在读取短片…</p>');
+  const loading=$('#clip-loading'),row=await readClip(scope,id);
+  if(!$('#sheet').open||!loading?.isConnected||accountLocked||!currentAccountMatches())return;
+  if(!row)throw Error('这段短片已删除。');
+  const busy=busyClips.has(id);
+  const observations=(row.observations||[]).map(x=>`<li>${(x.startMs/1000).toFixed(1)} 秒 · ${esc(x.text)}</li>`).join('');
+  showModal(row.name,`<div id="clip-detail" data-id="${esc(id)}"><video id="clip-video" controls playsinline preload="metadata"></video>
+   ${observations?`<details><summary>看取样画面观察</summary><ol>${observations}</ol></details>`:''}
+   ${row.message?`<p class="notice">${esc(row.message)}</p>`:''}
+   ${row.resolved?`<p>已核对 · ${esc(activityById(row.resolved)?.name||'已保存动作')}</p>`:busy?'<p role="status">正在提取画面并识别…</p>':row.intake?`<button class="primary full" data-clip-review="${esc(id)}">核对动作</button>`:`<p class="helper left">识别时会把短片抽取的截图发给已配置的 AI 服务。</p><button class="primary full" data-clip-analyze="${esc(id)}">开始识别</button><button class="secondary full" data-clip-manual="${esc(id)}">自己填写动作</button>`}
+   <div class="run-add-row"><button class="text-button" data-action="training-clips">返回短片列表</button><button class="text-button" data-clip-delete="${esc(id)}" ${busy?'disabled':''}>删除短片</button></div></div>`);
+  clipPreviewURL=URL.createObjectURL(row.file);
+  $('#clip-video').src=clipPreviewURL;
+}
+async function analyzeTrainingClip(id){
+  if(busyClips.has(id)||state.draft?.startedAt||!ensureAI()) {
+    if(state.draft?.startedAt)toast('请在结束本次训练后识别。');
+    return;
+  }
+  const scope=scopeMediaKey(accountScope);
+  busyClips.add(id);
+  try{
+    const row=await readClip(scope,id);
+    if(!row||row.resolved||row.intake)return;
+    await clipDetail(id);
+    const frames=await clipFrames(row.file);
+    const observation=await askAI('clip-observe',{frames},reply=>validateClipObservation(reply,frames),{repair:false});
+    if(observation.status!=='ok')await writeClip({...row,message:observation.message});
+    else{
+      const capture={platform:'video',userNote:row.name,videoEvidence:observation.rows};
+      const input=buildActivityIntakeInput(state,{capture});
+      const intake=await askAI('activity-intake',input,reply=>validateActivityIntake(reply,input),{repair:false});
+      await writeClip({...row,observations:observation.rows,intake:intake.status==='ok'?intake:null,message:intake.status==='ok'?'核对 AI 观察及候选，再决定是否保存。':'暂时没有可靠的动作候选，可以自己填写。'});
+    }
+  }catch(e){toast(e.message||'暂未识别，短片保留在本机。');}
+  finally{busyClips.delete(id);if(!accountLocked&&$('#sheet').open&&$('#clip-detail')?.dataset.id===id)clipDetail(id).catch(e=>toast(e.message));}
+}
+async function reviewTrainingClip(id,manual=false){
+  const row=await readClip(scopeMediaKey(accountScope),id);
+  if(!row||!currentAccountMatches()||accountLocked||row.resolved||busyClips.has(id))return;
+  const context={trainingClip:row};
+  if(manual)openManualActivityReview(context,'请按你看见的动作做法填写。');
+  else if(row.intake?.status==='ok')openActivityReview(row.intake,context);
+  const form=$('#activity-intake-form');
+  if(!manual&&form&&row.intake?.candidates?.length){
+    const cards=row.intake.candidates.map(c=>{
+      const known=c.type==='existing'?activityById(c.matchedActivityId):null;
+      const info=known||c.draft;
+      if(!info)return '';
+      const regions=regionLabel(info.primaryRegions||[]);
+      const category=goals[info.category];
+      return `<li><strong>${esc(info.name||c.name)}</strong><p class="small muted">${esc([regions,category].filter(Boolean).join(' · '))}</p>${known?.description?`<p class="small">${esc(known.description)}</p>`:''}</li>`;
+    }).join('');
+    if(cards)form.insertAdjacentHTML('afterbegin',`<div class="notice clip-candidates"><strong>可能的动作和训练部位</strong><ul>${cards}</ul></div>`);
+  }
+  if(clipLinkTarget(state,row)&&form){
+    form.querySelector('[type=submit]').insertAdjacentHTML('beforebegin',`<label class="checkbox-line"><input type="checkbox" name="linkTrainingClip"> 将选定动作关联到本次已记录的组次</label>`);
+  }
+}
+
+$('#sheet').addEventListener('close',()=>{if(!$('#sheet').open)clearClipPreview();});
+document.addEventListener('change',e=>{
+  const f=e.target.form;
+  if(f?.id!=='training-clip-form'||e.target.type!=='file'||!e.target.files.length)return;
+  const other=f.elements.namedItem(e.target.name==='file'?'camera':'file');
+  other.value='';
+  f.querySelector('[data-clip-file]').textContent=`已选短片 · ${(e.target.files[0].size/1048576).toFixed(1)} MB`;
+});
 function canLeaveAction(){
   if(timer){toast('请先结束或取消当前计时。');return false;}
   const forms=[...document.querySelectorAll('#app [data-set-form]')];
@@ -153,7 +272,7 @@ function receiveCloudState(){
 }
 async function initAssistant(context={}){
  if(assistant)return;
- const scope=activeStoreKey;assistant=createAssistantController({scope,store:assistantStore,getState:()=>state,ask:askAI,search:async question=>askAI('knowledge-search',buildActionDiscoveryInput(state,question),validateSearch,{repair:false}),readSource:readAssistantTeaching,check:()=>!accountLocked&&activeStoreKey===scope&&currentAccountMatches(),onUpdate:s=>{assistantState=s;if(page==='assistant')render();},knowledge:async question=>{const input=buildKnowledgeAskInput(state,question),r=await askAI('knowledge-ask',input,x=>validateKnowledgeAnswer(x,input));return {text:r.status==='empty'?r.reason:r.answer.map(x=>x.text).join('\n\n'),knowledgeAnswer:r};}});
+ const scope=activeStoreKey;assistant=createAssistantController({scope,store:assistantStore,getState:()=>state,ask:askAI,trainingPlan:prepareAssistantTrainingPlan,search:async question=>askAI('knowledge-search',buildActionDiscoveryInput(state,question),validateSearch,{repair:false}),readSource:readAssistantTeaching,check:()=>!accountLocked&&activeStoreKey===scope&&currentAccountMatches(),onUpdate:s=>{assistantState=s;if(page==='assistant')render();},knowledge:async question=>{const input=buildKnowledgeAskInput(state,question),r=await askAI('knowledge-ask',input,x=>validateKnowledgeAnswer(x,input));return {text:r.status==='empty'?r.reason:r.answer.map(x=>x.text).join('\n\n'),knowledgeAnswer:r};}});
  try{await assistant.load(context);}catch(e){assistantState={thread:null,busy:false,error:e.message};if(page==='assistant')render();}
 }
 async function openAssistant(context={}){
@@ -205,7 +324,7 @@ function backToKnowledge(){knowledgeDetailId=null;page='knowledge';location.hash
 window.addEventListener('hashchange',()=>{const next=locationRoute();if(page!==next.page||knowledgeDetailId!==next.knowledgeId){const returning=Boolean(knowledgeDetailId)&&next.page==='knowledge'&&!next.knowledgeId;if($('#sheet').open)$('#sheet').close();page=next.page;knowledgeDetailId=next.knowledgeId;render();window.scrollTo({top:returning?knowledgeListScroll:0});}});
 function enableMediaZoom(root){for(const img of root.querySelectorAll('.source-tile img,.activity-review-intro img,.activity-media img')){if(img.closest('button'))continue;const button=document.createElement('button');button.type='button';button.className='media-zoom';button.dataset.mediaZoom='';button.setAttribute('aria-label','放大查看配图');img.replaceWith(button);button.append(img);button.insertAdjacentHTML('beforeend','<span class="zoom-hint">点图放大</span>');}}
 function hydrateImages(root=document){enableMediaZoom(root);for(const image of root.querySelectorAll('img[data-local-image]')){const key=image.dataset.localImage;if(mediaUrls.has(`local:${key}`)){image.src=mediaUrls.get(`local:${key}`);continue;}readImage(key).then(blob=>{if(!image.isConnected)return;if(!blob){image.alt='配图尚未下载，请在账号页恢复配图';return;}const url=URL.createObjectURL(blob);mediaUrls.set(`local:${key}`,url);image.src=url;}).catch(()=>{});}for(const image of root.querySelectorAll('img[data-frame-capture]')){if(image.dataset.localImage||image.dataset.loading==='true'||image.hasAttribute('src'))continue;const capture=state.captures.find(x=>x.id===image.dataset.frameCapture),segment=capture?.actionSegments?.find(x=>x.id===image.dataset.frameSegment)||capture?.videoEvidence?.find(x=>x.id===image.dataset.frameSegment);if(!capture||!segment?.thumbnail)continue;const key=`frame:${segment.thumbnail.jobId}:${segment.thumbnail.index}`;if(mediaUrls.has(key)){image.src=mediaUrls.get(key);continue;}image.dataset.loading='true';readActionFrame(capture,segment,state).then(blob=>{rememberMediaBlob(key,blob);if(!image.isConnected)return;const url=URL.createObjectURL(blob);mediaUrls.set(key,url);image.src=url;}).catch(()=>{image.alt='动作截图暂不可用，请重新解析视频';}).finally(()=>{image.dataset.loading='false';});}for(const image of root.querySelectorAll('img[data-capture-image]')){if(image.dataset.localImage||image.dataset.loading==='true'||image.hasAttribute('src'))continue;const staticDetails=image.closest('.douyin-image-evidence'),liveDetails=image.closest('.live-photo-videos');if(staticDetails&&!staticDetails.open||liveDetails&&!liveDetails.open)continue;const capture=state.captures.find(x=>x.id===image.dataset.captureImage),index=Number(image.dataset.imageIndex),item=capture?.imageEvidence?.find(x=>x.imageIndex===index),live=capture?.liveVideoEvidence?.find(x=>x.imageIndex===index),thumbnail=item?.thumbnail||live?.coverThumbnail;if(!capture||!thumbnail)continue;const mediaItem={thumbnail,imageIndex:index};const key=`postimage:${thumbnail.jobId}:${thumbnail.index}`;if(mediaUrls.has(key)){image.src=mediaUrls.get(key);continue;}image.dataset.loading='true';readImageEvidence(capture,mediaItem,state).then(blob=>{rememberMediaBlob(key,blob);if(!image.isConnected)return;const url=URL.createObjectURL(blob);mediaUrls.set(key,url);image.src=url;}).catch(()=>{image.alt='图文预览已过期，请打开原图文核对';}).finally(()=>{image.dataset.loading='false';});}}
-function showModal(title,html){if(accountLocked)return;const d=$('#sheet');d.innerHTML=`<div class="dialog-header"><h2 id="dialog-title">${esc(title)}</h2><button class="icon-button" data-action="close" aria-label="关闭">${icon('close')}</button></div><div class="dialog-body">${html}</div>`;if(!d.open)d.showModal();hydrateImages(d);}
+function showModal(title,html){if(accountLocked)return;clearClipPreview();const d=$('#sheet');d.innerHTML=`<div class="dialog-header"><h2 id="dialog-title">${esc(title)}</h2><button class="icon-button" data-action="close" aria-label="关闭">${icon('close')}</button></div><div class="dialog-body">${html}</div>`;if(!d.open)d.showModal();hydrateImages(d);}
 // ---------- 我的动作 ----------
 // 个人动作的详情区：来源、是否允许自动安排、编辑 / 归档 / 删除。任何动作都可以手动加进还没开始的安排。
 function personalSectionHTML(a){
@@ -339,6 +458,28 @@ async function planWithAI(req,extra={}){
   if(r.plan)r.plan.usedCorpus=corpusOn();
   return r;
 }
+async function prepareAssistantTrainingPlan(text, previous, pendingText, isCurrent) {
+  const prior = previous?.request;
+  const desired = [pendingText,text].filter(Boolean).join('\n').slice(0,8000);
+  const defaults = {...(prior||request),timeMode:'training',minutes:Math.max(10,Math.min(120,Number((prior||request).minutes)||20)),userText:desired};
+  const blocked = safetyBlock(state.profile,defaults) || abilityBlock(state.assessments);
+  if(blocked)return {status:'refer',reason:blocked};
+  const interpreted=await askAI('intake',buildIntakeInput(state,desired,defaults),x=>validateIntake(x,defaults));
+  if(!isCurrent()||interpreted.status!=='ok')return interpreted;
+  let next=interpreted.request;
+  if(prior){
+    next=preservePainContext(prior,{
+      ...prior,...next,avoid:[...new Set([...(prior.avoid||[]),...(next.avoid||[])])],
+      equipment:next.equipment??prior.equipment,
+      preferredSystems:next.preferredSystems.length?next.preferredSystems:prior.preferredSystems,
+      preferences:next.preferences||prior.preferences,
+      bodyToday:next.bodyToday||prior.bodyToday
+    });
+  }
+  const unsafe=safetyBlock(state.profile,next)||abilityBlock(state.assessments);
+  if(unsafe)return {status:'refer',reason:unsafe};
+  return planWithAI(next,previous?{previousPlan:previous,instruction:desired}:{});
+}
 async function aiPlan(){
   const text=aiState.text.trim(),defaults={...request,targetRegions:request.targetRegions||[],userText:text,bodyToday:'',painContextText:''};
   const blocked=safetyBlock(state.profile,defaults)||abilityBlock(state.assessments);if(blocked)return referDialog(blocked);
@@ -391,7 +532,7 @@ function finishDialog(){
   if(!canLeaveAction())return;
   const p=state.draft;if(!p)return;const completed=p.items.filter(i=>i.status==='completed');
   if(!completed.length){toast('先确认至少一个实际完成的动作。');return;}
-  showModal('练完了，留一点感受',`<p class="muted">已确认 ${completed.length} 个动作，其余将记为跳过。实际时长可留空，不使用计划时长代填。</p><form id="finish-form"><div class="field-row"><label>实际活动时长（分钟）<input name="actualMinutes" type="number" min="1" max="1440" step="1" placeholder="可选"></label><label>费力程度（1～10）<input name="effort" type="number" min="1" max="10" step="1" placeholder="可选"></label></div><label>这次整体感觉如何？<textarea name="feedback" maxlength="4000" placeholder="哪些做起来舒服？有什么新发现？"></textarea></label><details class="feedback-details"><summary>逐项记录组次和心得（可选）</summary>${completed.map(i=>`<div class="item-feedback"><label>${esc(activityName(i))} · 实际组次<input name="sets_${i.id}" value="${esc(setsText(i.actualSetDetails||[]))}" placeholder="${esc(i.prescription?.sets?`计划 ${i.prescription.sets} 组 × ${i.prescription.reps?`${i.prescription.reps} 次`:`${i.prescription.seconds||'?'} 秒`}，填实际完成，如 60kg×8、60kg×8`:'如 60kg×8、60kg×8 或 60秒')}"></label><label>心得<textarea name="item_${i.id}" maxlength="2000" placeholder="可选：这条会保存到本次记录"></textarea></label><label class="checkbox-line"><input type="checkbox" name="pin_${i.id}"> 同时保存为这个动作的长期心得</label></div>`).join('')}</details><p class="helper left">组次只记实际完成的，没填就留空，不用计划值代填。</p><button class="primary full" type="submit">保存这次训练 ${icon('check')}</button></form>`);
+  showModal('练完了，留一点感受',`<p class="muted">已确认 ${completed.length} 个动作，其余将记为跳过。实际时长可留空，不使用计划时长代填。</p><form id="finish-form"><div class="field-row"><label>实际活动时长（分钟）<input name="actualMinutes" type="number" min="1" max="1440" step="1" placeholder="可选"></label><label>费力程度（1～10）<input name="effort" type="number" min="1" max="10" step="1" placeholder="可选"></label></div><label>这次整体感觉如何？<textarea name="feedback" maxlength="4000" placeholder="哪些做起来舒服？有什么新发现？"></textarea></label><details class="feedback-details"><summary>逐项记录组次和心得（可选）</summary>${completed.map(i=>`<div class="item-feedback"><label>${esc(activityName(i))} · 实际组次<input name="sets_${i.id}" value="${esc(setsText(i.actualSetDetails||[]))}" placeholder="${esc(i.prescription?.sets?`计划 ${i.prescription.sets} 组 × ${i.prescription.reps?`${i.prescription.reps} 次`:`${i.prescription.seconds||'?'} 秒`}，填实际完成，如 60kg×8、60kg×8`:'如 60kg×8、60kg×8 或 60秒')}"></label><label>心得<textarea name="item_${i.id}" maxlength="2000" placeholder="可选：这条会保存到本次记录"></textarea></label>${i.activityId?`<label class="checkbox-line"><input type="checkbox" name="pin_${i.id}"> 同时保存为这个动作的长期心得</label>`:''}</div>`).join('')}</details><p class="helper left">组次只记实际完成的，没填就留空，不用计划值代填。</p><button class="primary full" type="submit">保存这次训练 ${icon('check')}</button></form>`);
 }
 function knowledgeDialog(id){
   const k=state.knowledge.find(k=>k.id===id);
@@ -796,7 +937,7 @@ document.addEventListener('click',e=>{
   if(el.dataset.rest){if(el.dataset.rest==='add'&&rest)rest.endsAt+=30000;else rest=null;paintRest();return;}
   if(el.dataset.timer){const item=state.draft?.items.find(i=>i.id===el.dataset.timer);if(item)startTimer(item);return;}
   if(el.dataset.timerCtrl){if(!timer)return;const c=el.dataset.timerCtrl;if(c==='mute'){timer.muted=!timer.muted;persistTimer();paintTimer();}else if(c==='cancel')stopTimer(false);else if(c==='stop')stopTimer(true);else if(c==='resume')resumeTimer();return;}
-  if(el.hasAttribute('data-goto')||el.hasAttribute('data-next')||el.hasAttribute('data-prev')){if(!canLeaveAction())return;const p=state.draft;if(!p?.startedAt)return;const idx=el.hasAttribute('data-goto')?Number(el.dataset.goto):el.hasAttribute('data-prev')?Math.max(0,(p.cursor??0)-1):nextCursor(p,p.cursor??0);if(!Number.isInteger(idx)||idx<0||idx>p.items.length)return;if(commit(s=>s.draft.cursor=idx)){rest=null;paintRest();render();$('.running')?.scrollIntoView({block:'start',behavior:'smooth'});}return;}
+  if(el.hasAttribute('data-goto')||el.hasAttribute('data-next')||el.hasAttribute('data-prev')){if(!canLeaveAction())return;const p=state.draft;if(!p?.startedAt)return;const idx=el.hasAttribute('data-goto')?Number(el.dataset.goto):el.hasAttribute('data-prev')?Math.max(0,(p.cursor??0)-1):nextCursor(p,p.cursor??0);if(!Number.isInteger(idx)||idx<0||idx>p.items.length)return;if(commit(s=>s.draft.cursor=idx)){if($('#sheet').open)$('#sheet').close();rest=null;paintRest();render();$('.running')?.scrollIntoView({block:'start',behavior:'smooth'});}return;}
   if(el.dataset.abilityArchive){const id=el.dataset.abilityArchive;if(commit(s=>{const a=s.assessments.find(a=>a.id===id);a.status=a.status==='archived'?'active':'archived';}))render();return;}
   if(el.dataset.abilityDelete){showModal('删除这条观察？','<p>观察和只属于它的原话都会删除，不影响训练记录。</p><button class="primary" data-action="confirm-ability-delete" data-id="'+esc(el.dataset.abilityDelete)+'">删除</button>');return;}
   if(el.dataset.analyzeCapture){analyzeCapture(el.dataset.analyzeCapture,{existingOnly:true});return;}
@@ -822,6 +963,30 @@ document.addEventListener('click',e=>{
   if(el.dataset.assistantExtract){const m=assistantState.thread?.messages.find(m=>m.id===el.dataset.assistantExtract),capture=state.captures.find(c=>c.id===m?.captureId);if(!capture)return toast('来源已移除，请重新收藏。');const segment=capture.actionSegments?.length===1?capture.actionSegments[0]:null;extractActivities({capture,captureId:capture.id,knowledgeId:capture.knowledgeId,actionSegment:segment,assistantMessageId:m.id});return;}
   if(el.dataset.assistantSourceManual){const m=assistantState.thread?.messages.find(m=>m.id===el.dataset.assistantSourceManual);if(!m?.searchPoints)return;pendingActionDiscovery={question:m.query,points:m.searchPoints,sceneId:assistantState.thread.context?.sceneId||'',assistantMessageId:m.id};showModal('提供教学原文',actionSourceForm(pendingActionDiscovery,Number(el.dataset.point)));return;}
   if(el.dataset.assistantKeep){const m=assistantState.thread?.messages.find(m=>m.id===el.dataset.assistantKeep);if(!m||m.savedNoteId)return;try{const url=m.searchPoints?.[0]?.sources?.[0]?.url||'',existing=state.captures.find(c=>url?canonicalCaptureURL(c.rawUrl)===canonicalCaptureURL(url):c.shareText===(m.query||m.text));let id=existing?.knowledgeId;if(!existing){const r=captureEntry({rawUrl:url,shareText:m.query||m.text,sourceTitle:'待辨认动作',userNote:'动作线索，尚未确认做法。'},state);if(!commit(s=>{s.captures.push(r.capture);s.knowledge.push(r.knowledge);}))return;id=r.knowledge.id;}assistant?.markNote(m.id,id).catch(e=>toast(e.message));}catch(e){toast(e.message);}return;}
+  if(el.dataset.trainingClip){clipDetail(el.dataset.trainingClip).catch(e=>toast(e.message));return;}
+  if(el.dataset.clipAnalyze){analyzeTrainingClip(el.dataset.clipAnalyze).catch(e=>toast(e.message));return;}
+  if(el.dataset.clipReview||el.dataset.clipManual){reviewTrainingClip(el.dataset.clipReview||el.dataset.clipManual,Boolean(el.dataset.clipManual)).catch(e=>toast(e.message));return;}
+  if(el.dataset.clipDelete){
+    const id=el.dataset.clipDelete;
+    if(!busyClips.has(id))showModal('删除本机短片？',`<p>删除这段视频与识别草稿。已保存的训练组次和动作继续保留。</p><button class="primary full" data-confirm-clip-delete="${esc(id)}">确认删除</button><button class="secondary full" data-training-clip="${esc(id)}">取消</button>`);
+    return;
+  }
+  if(el.dataset.confirmClipDelete){
+    if(!busyClips.has(el.dataset.confirmClipDelete))deleteClip(scopeMediaKey(accountScope),el.dataset.confirmClipDelete).then(clipInbox).catch(e=>toast(e.message));
+    return;
+  }
+  if(el.dataset.assistantUsePlan){
+    if(assistantState.busy||aiState.busy)return;
+    const id=el.dataset.assistantUsePlan,message=assistantState.thread?.messages.find(m=>m.id===id);
+    try{
+      if(commit(s=>loadAssistantPlan(s,message))){
+        request=structuredClone(state.draft.request);
+        navigate('today');
+        assistant?.markPlanUsed(id).catch(e=>toast(e.message));
+      }
+    }catch(e){toast(e.message);}
+    return;
+  }
   if(el.dataset.assistantHandoff){const handoff=el.dataset.assistantHandoff,m=assistantState.thread?.messages.find(m=>m.id===el.dataset.message),index=assistantState.thread?.messages.indexOf(m),original=assistantState.thread?.messages.slice(0,index).filter(m=>m.role==='user').at(-1)?.text||m?.query||'';if(handoff==='plan')aiState.text=m?.query||original;navigate(handoff==='log'?'records':handoff==='body'?'body':'today');if(handoff==='log')logInputDialog(original);if(handoff==='body'&&ensureAI())showModal('整理身体与能力情况',abilityIntakeForm({rawText:original}));return;}
   if(['clear-library','library-categories'].includes(el.dataset.action)){filters={search:'',category:'all',system:'all',place:'all',personal:'all',group:'all',phase:'all',region:'all',visibleCount:LIBRARY_PAGE_SIZE,showList:false};render();window.scrollTo(0,0);return;}
   if(el.dataset.action==='library-more'){const previous=filters.visibleCount||LIBRARY_PAGE_SIZE;filters.visibleCount=previous+LIBRARY_PAGE_SIZE;render();document.querySelectorAll('.library-name-row')[previous]?.focus();return;}
@@ -873,6 +1038,19 @@ document.addEventListener('click',e=>{
     }
     case 'export-media':{if(storageError){toast('当前记录读取异常，请先使用纯文字救援备份。');break;}el.disabled=true;buildMediaBackup(state).then(({text,imageCount,missing})=>{const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`循动含图备份-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);toast(`已导出 ${imageCount} 张本机图片${missing.length?`；另有 ${missing.length} 张本机已缺失，无法补入`:''}。`);}).catch(e=>toast(e.message)).finally(()=>el.disabled=false);break;}
     case 'free-start':if(state.draft){toast('请先保存或撤下当前训练。');break;}if(commit(s=>s.draft=createStudio({...request,place:request.place||'home'},s.profile,s.assessments)))render();break;
+    case 'run-add':
+      if(!canAddTrainingItem(state.draft))break;
+      {const block=liveTrainingBlock(state.draft,state.profile,state.assessments);if(block)toast(block);else showModal('添加动作',trainingAddHTML(state));}
+      break;
+    case 'training-clips':clipInbox().catch(e=>toast(e.message));break;
+    case 'run-add-clip':
+      if(canAddTrainingItem(state.draft))clipCaptureDialog(new FormData($('#run-add-form')).get('position'));
+      break;
+    case 'run-add-custom':{
+      const parent=$('#run-add-form'),position=new FormData(parent).get('position');
+      showModal('先记个名字',`<form id="run-custom-form" data-plan="${esc(parent.dataset.plan)}"><label>动作名称<input name="name" required maxlength="80"></label><input type="hidden" name="position" value="${esc(position)}"><p class="helper left">按实际练习记录组次。</p><p class="notice error" data-run-add-error hidden></p><button class="primary full" type="submit">添加到本次</button></form>`);
+      break;
+    }
     case 'studio-custom':if(!canLeaveAction())break;showModal('手写训练项',`<form id="studio-custom-form"><label>动作名称<input name="name" required maxlength="80"></label><p class="helper left">仅添加到本次训练，不假装已经识别或加入动作库。</p><button class="primary full" type="submit">添加到本次</button></form>`);break;
     case 'studio-upgrade':if(canLeaveAction()&&commit(s=>upgradeStudio(s.draft)))render();break;
     case 'studio-restore':if(state.draft){toast('先处理当前训练，不会覆盖。');break;}if(commit(s=>{s.draft=s.parkedStudioDraft;delete s.parkedStudioDraft;}))render();break;
@@ -954,6 +1132,9 @@ document.addEventListener('input',e=>{
   const pos=e.target.selectionStart,value=e.target.value.slice(0,100);
   if(commit(s=>s.draft.freeConfig.search=value)){if(state.draft.studioVersion===1){$('#studio-candidates').innerHTML=studioCandidatesHTML(state);return;}render();const input=$('#free-search');input.focus();input.setSelectionRange(pos,pos);}
 });
+document.addEventListener('input',e=>{
+  if(e.target.id==='run-add-search'&&canAddTrainingItem(state.draft))$('#run-add-results').innerHTML=trainingAddResults(state,e.target.value);
+});
 document.addEventListener('input',e=>{if(!e.target.closest?.('#ingest-settings-form'))return;const notice=$('#ingest-settings-form [data-ingest-settings-error]');if(notice){notice.hidden=true;notice.textContent='';}});
 document.addEventListener('submit',async e=>{
   e.preventDefault();const form=e.target,f=new FormData(form);
@@ -969,6 +1150,42 @@ document.addEventListener('submit',async e=>{
       if(state.draft)throw new Error('已有进行中的训练，请先保存或退出。');
       const plan=createFreeWorkout(Object.fromEntries(f),state.profile,state.assessments);
       if(commit(s=>s.draft=plan)){$('#sheet').close();render();}return;
+    }
+    if(form.dataset.assistantEditPlan){await assistant?.send(f.get('edit'),{planMessageId:form.dataset.assistantEditPlan});return;}
+    if(form.id==='training-clip-form'){
+      if(form.dataset.saving)return;
+      const button=form.querySelector('[type=submit]'),error=form.querySelector('[data-clip-error]');
+      form.dataset.saving='true';button.disabled=true;error.hidden=true;
+      const scope=scopeMediaKey(accountScope),file=[f.get('file'),f.get('camera')].find(v=>v?.size);
+      try{
+        const durationMs=await inspectClip(file);
+        if(accountLocked||!currentAccountMatches()||!form.isConnected)return;
+        const rows=await listClips(scope);
+        if(rows.length>=12||rows.reduce((sum,x)=>sum+x.file.size,0)+file.size>120*1024*1024)throw Error('本机短片空间已满，请在「记录 → 训练短片」删除不需要的视频。');
+        const row={scope,id:uid(),date:new Date().toISOString(),planId:form.dataset.plan,name:String(f.get('name')||'').trim().slice(0,80)||'待辨认动作',durationMs,file};
+        await writeClip(row);
+        if(accountLocked||!currentAccountMatches()||!form.isConnected)return;
+        if(f.get('addItem')){
+          try{
+            if(!commit(s=>{const item=addTrainingItem(s,{planId:row.planId,name:row.name,position:f.get('position')});item.trainingClipId=row.id;}))throw Error('清单没有保存。');
+          }catch(e){$('#sheet').close();toast('短片已保存至记录。'+e.message);return;}
+          repaintTrainingAddition();
+        }else $('#sheet').close();
+        toast('短片已留在本机，练后在「训练短片」识别。');
+      }catch(e){error.hidden=false;error.textContent=e.message;}
+      finally{delete form.dataset.saving;button.disabled=false;}
+      return;
+    }
+    if(form.id==='run-add-form'||form.id==='run-custom-form'){
+      const activityId=e.submitter?.value;
+      if(form.id==='run-add-form'&&!activityId)return;
+      const error=form.querySelector('[data-run-add-error]');
+      try{
+        if(!commit(s=>addTrainingItem(s,{planId:form.dataset.plan,activityId,name:f.get('name'),position:f.get('position')})))throw Error('本次添加未保存，请检查本机存储后重试。');
+        repaintTrainingAddition();
+        toast(f.get('position')==='end'?'已加到清单末尾。':'已排到下一项。');
+      }catch(e){error.hidden=false;error.textContent=e.message;}
+      return;
     }
     if(form.id==='studio-custom-form'){ok=commit(s=>addStudioCustom(s.draft,f.get('name')));if(ok){$('#sheet').close();render();}return;}
     if(form.id==='studio-ack-form'){if(!f.get('confirmed'))throw Error('请先确认。');ok=commit(s=>acknowledgeStudioItem(s.draft,form.dataset.item,s.profile,s.assessments));if(ok){$('#sheet').close();render();}return;}
@@ -1108,7 +1325,7 @@ document.addEventListener('submit',async e=>{
       if(!checked.ok){activityReviewFeedback(form,checked.errors[0].message,checked.errors[0].field);return;}
       const button=form.querySelector('[type="submit"]');form.dataset.saving='true';button.disabled=true;button.textContent='正在保存…';
       try{
-        const {actionSegment,captureId,sceneId,webSource,assistantMessageId}=pendingActivities,saved=[];let thumbnailId=null,knowledgeId=pendingActivities.knowledgeId;
+        const {actionSegment,captureId,sceneId,webSource,assistantMessageId,trainingClip}=pendingActivities,saved=[];let thumbnailId=null,knowledgeId=pendingActivities.knowledgeId;
         const sourceCapture=captureId?state.captures.find(x=>x.id===captureId):null,source={kind:actionSegment?.kind||'video_frame',sourceUrl:safeURL(webSource?.url)||safeURL(sourceCapture?.rawUrl)||null,...(webSource?{webSearch:webSource}:{}),startMs:actionSegment?.startMs??null,endMs:actionSegment?.endMs??null};
         if(f.get('keepImage')){
           try{
@@ -1131,8 +1348,17 @@ document.addEventListener('submit',async e=>{
           }
           const p=createPersonalActivity(s,c.draft,{source:{...source,knowledgeId,quote:c.evidenceQuote,lowTrust:c.lowTrust,thumbnailId,userCorrection:corrected,suggestedActivityId:pendingActivities.candidates[c.index]?.matchedActivityId||null},parentActivityId:c.type==='variant'?c.matchedActivityId:null,planningUse:c.allowPlanning?'allowed':'manual_only'});
           linkToKnowledge(s,knowledgeId,p.id,c.evidenceQuote,source);attach(p.id);saved.push(p.id);
-        }if(sceneId)addSceneActivities(s,sceneId,saved);if(sourceCapture&&actionSegment){if(sourceExtractionSnapshot(s.captures.find(c=>c.id===captureId),actionSegment)!==pendingActivities.sourceSnapshot)throw Error('来源已变化，请重新核对。');recordSourceExtraction(s,s.captures.find(c=>c.id===captureId),actionSegment,saved,thumbnailId);}});
+        }
+        if(trainingClip&&f.get('linkTrainingClip')){
+          const target=clipLinkTarget(s,trainingClip),activity=saved.length===1&&(activityById(saved[0])||s.personalActivities.find(a=>a.id===saved[0]));
+          if(!target||!activity)throw Error('请选择一个动作，且训练记录仍需等待关联。');
+          target.activityId=activity.id;
+          target.activitySnapshot=structuredClone(activity);
+        }
+        if(sceneId)addSceneActivities(s,sceneId,saved);if(sourceCapture&&actionSegment){if(sourceExtractionSnapshot(s.captures.find(c=>c.id===captureId),actionSegment)!==pendingActivities.sourceSnapshot)throw Error('来源已变化，请重新核对。');recordSourceExtraction(s,s.captures.find(c=>c.id===captureId),actionSegment,saved,thumbnailId);}});
         if(!ok){activityReviewFeedback(form,$('#toast').textContent||'保存失败，请重试。');return;}
+        if(trainingClip)await writeClip({...trainingClip,resolved:saved[0]}).catch(()=>toast('动作已保存，本机短片状态更新失败。'));
+        if(trainingClip&&(!form.isConnected||!$('#sheet').open))return;
         pendingActivities=null;if(assistantMessageId)assistant?.markSaved(assistantMessageId,saved).catch(e=>toast(e.message));render();showModal('已保存到动作库',`<div class="activity-review-saved">${icon('check')}<p>已保存 ${saved.length} 个动作${thumbnailId?'及配图':''}${sceneId?'，并加入场景候选池；不会改写今日清单':''}。</p>${saved.map(id=>`<button class="secondary full" data-detail="${esc(id)}">查看「${esc(activityById(id)?.name||'动作')}」 ${icon('arrow')}</button>`).join('')}${sceneId?`<button class="secondary full" data-scene-edit="${esc(sceneId)}">回场景设置固定项与轮换</button>`:''}<button class="text-button" data-action="close">完成</button></div>`);
       }catch(error){activityReviewFeedback(form,error.message||'暂时无法保存，请检查填写内容。');}
       finally{if(form.isConnected){form.dataset.saving='false';button.disabled=false;button.innerHTML=`保存勾选的动作 ${icon('check')}`;}}
@@ -1201,7 +1427,7 @@ document.addEventListener('submit',async e=>{
     if(form.id==='finish-form'){
       const p=state.draft;if(!p)throw new Error('这次训练已经保存。');const itemFeedback=Object.fromEntries(p.items.map(i=>[i.id,f.get(`item_${i.id}`)||'']));const session=finishSession(p,{actualMinutes:f.get('actualMinutes'),effort:f.get('effort'),feedback:f.get('feedback'),itemFeedback});
       for(const i of session.items){const text=f.get(`sets_${i.id}`);if(i.status==='completed'&&text?.trim()){const parsed=parseSetsText(text);const old=i.actualSetDetails||[];Object.assign(i,setSummary(parsed.map((x,n)=>({...x,loadBasis:old[n]?.loadBasis||'unknown',feeling:old[n]?.feeling||'',...(old[n]?.phase?{phase:old[n].phase}:{})}))));}}
-      ok=commit(s=>{if(s.sessions.some(x=>x.id===session.id))throw new Error('这次训练已经保存。');applySceneSession(s,session);s.sessions.push(session);if(p.templateId)markTemplateUsed(s,p.templateId);s.draft=null;for(const i of p.items){if(f.get(`pin_${i.id}`)&&itemFeedback[i.id].trim()){const old=s.notes.find(n=>n.activityId===i.activityId)?.text;updateNote(s,i.activityId,[old,itemFeedback[i.id].trim()].filter(Boolean).join('\n'));}}});if(ok){timer=null;paintTimer();rest=null;paintRest();$('#sheet').close();navigate('records');toast('本次训练已记录。');}return;
+      ok=commit(s=>{if(s.sessions.some(x=>x.id===session.id))throw new Error('这次训练已经保存。');applySceneSession(s,session);s.sessions.push(session);if(p.templateId)markTemplateUsed(s,p.templateId);s.draft=null;for(const i of p.items){if(i.activityId&&f.get(`pin_${i.id}`)&&itemFeedback[i.id].trim()){const old=s.notes.find(n=>n.activityId===i.activityId)?.text;updateNote(s,i.activityId,[old,itemFeedback[i.id].trim()].filter(Boolean).join('\n'));}}});if(ok){timer=null;paintTimer();rest=null;paintRest();$('#sheet').close();navigate('records');toast('本次训练已记录。');}return;
     }
     if(form.id==='knowledge-form'){
       const url=f.get('url').trim();if(url&&!safeURL(url))throw new Error('请填写 http 或 https 链接。');if(!f.get('title').trim())throw new Error('请填写收藏标题。');

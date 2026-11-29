@@ -1,3 +1,4 @@
+import {assistantPlanHTML} from './assistant-plan.js';
 import {esc,icon} from './ui.js';
 import {activityById} from './catalog.js';
 import {assistantCandidatesHTML,assistantSceneCardHTML,sceneSavedHTML} from './assistant-scene-view.js';
@@ -13,8 +14,9 @@ function researchHTML(m,captures=[]){
 }
 function messageHTML(m,n,captures,busy){
  const saved=m.savedActivityIds?.length,text=m.sceneDraft&&m.savedScene?'场景已保存。':saved?'已保存到动作库，做法和来源可以继续查看。':m.text;
- return `<article class="assistant-message ${m.role}" aria-label="${m.role==='user'?'你':'循动助手'}"><p>${esc(text.slice(0,1000))}</p>${text.length>1000?`<details><summary>查看完整原文</summary><p>${esc(text)}</p></details>`:''}${researchHTML(m,captures)}
+ return `<article class="assistant-message ${m.role}" aria-label="${m.role==='user'?'你':'循动助手'}">${text?`<p>${esc(text.slice(0,1000))}</p>`:''}${text.length>1000?`<details><summary>查看完整原文</summary><p>${esc(text)}</p></details>`:''}${researchHTML(m,captures)}
  ${assistantCandidatesHTML(m,busy)}
+ ${assistantPlanHTML(m,busy)}
  ${m.knowledgeAnswer?.answer?`<details class="assistant-citations"><summary>查看知识引用</summary>${m.knowledgeAnswer.answer.flatMap(p=>p.sources).map(src=>`<p><strong>${esc(src.title)}</strong></p><blockquote>${esc(src.quote)}</blockquote>`).join('')}</details>`:''}
  ${m.intent==='research_action'&&!m.searchPoints?`<button class="secondary" data-assistant-research="${n}">查找教学与示范 ${icon('search')}</button>`:''}
  ${m.intent==='research_action'?`<button class="text-button" data-assistant-keep="${esc(m.id)}" ${m.savedNoteId?'disabled':''}>${m.savedNoteId?'已暂存到知识库':'暂存线索'}</button>`:''}
@@ -29,6 +31,6 @@ export function assistantHistoryHTML(rows,thread){
 export function assistantHTML(thread,{busy=false,canCancel=true,progress='',error='',captures=[]}={}){
  const messages=thread?.messages||[];
  return `<section class="assistant-page"><header class="assistant-heading"><button class="assistant-icon-button" data-assistant-back aria-label="返回">${icon('arrow','assistant-back-icon')}</button><h1>循动助手</h1><button class="assistant-icon-button" data-assistant-history aria-label="历史对话" ${busy?'disabled':''}>${icon('clock')}</button><button class="assistant-icon-button" data-assistant-new aria-label="新对话" ${busy?'disabled':''}>${icon('edit')}</button></header>
- <div class="assistant-messages" role="log" aria-label="对话内容" aria-live="polite" data-thread="${esc(thread?.id||'')}">${messages.length?messages.map((m,n)=>messageHTML(m,n,captures,busy)).join(''):'<div class="assistant-welcome"><h2>今天想了解什么？</h2><p>找动作、查做法、问收藏。</p></div>'}${busy?`<p class="assistant-progress" role="status">${esc(progress||'正在理解你的需求…')}</p>`:''}${error?`<p class="notice error">${esc(error)}</p>`:''}</div>
+ <div class="assistant-messages" role="log" aria-label="对话内容" aria-live="polite" data-thread="${esc(thread?.id||'')}">${messages.length?messages.map((m,n)=>messageHTML(m,n,captures,busy)).join(''):'<div class="assistant-welcome"><h2>今天想了解什么？</h2><p>找动作、看做法、安排训练。</p></div>'}${busy?`<p class="assistant-progress" role="status">${esc(progress||'正在理解你的需求…')}</p>`:''}${error?`<p class="notice error">${esc(error)}</p>`:''}</div>
  <form id="assistant-form"><label for="assistant-input" class="assistant-sr">输入需求、动作名称或分享链接</label><textarea id="assistant-input" name="text" maxlength="8000" rows="1" required placeholder="输入需求、动作名称或分享链接…" ${busy?'disabled':''}>${esc(thread?.draftText||'')}</textarea><div class="assistant-composer-actions"><label class="assistant-web"><input type="checkbox" name="web" aria-label="允许联网补充" ${thread?.allowWeb?'checked':''} ${busy?'disabled':''}>${icon('globe')}<span>${thread?.allowWeb?'联网已开':'联网'}</span></label><button class="assistant-send" type="${busy?'button':'submit'}" ${busy&&canCancel?'data-assistant-cancel':''} ${busy&&!canCancel?'disabled':''} aria-label="${busy&&canCancel?'停止生成':'发送消息'}">${icon(busy?'stop':'send')}</button></div></form></section>`;
 }

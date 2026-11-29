@@ -62,4 +62,8 @@ export function validateStudioShape(plan){
  for(const i of plan.items)if(i.studioDoneAt!=null&&!Number.isFinite(Date.parse(i.studioDoneAt)))throw Error('动作完成日期无效。');
 }
 // Keep new recorder drafts out of the legacy draft slot: old versions assume every free item has a catalogue ID.
-export function studioDataForStorage(state){return state.draft?.studioVersion===1?{...state,studioDraft:state.draft,draft:null}:state;}
+export function studioDataForStorage(state){
+ if(state.draft?.studioVersion===1)return {...state,studioDraft:state.draft,draft:null};
+ if(state.draft?.items.some(i=>i.addedDuringTraining&&!i.activityId)&&!state.plannedRunDraft)return {...state,plannedRunDraft:state.draft,draft:null};
+ return state;
+}
