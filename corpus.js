@@ -1,3 +1,4 @@
+import {savedGoalIds,goalsInText,goalMatch,TRAINING_GOALS} from './training-features.js';
 // 个人知识语料：所有已确认的知识条目（视频、粘贴文字、书、AI 搜索、自己的想法）统一成一种视图。
 // 旧条目不改写：来源类型和可信级别从已有字段推出来；新条目在保存时写入 sourceKind / topics。纯函数。
 export const SOURCE_KINDS = { video: '视频', image_post: '图文', text: '分享文字', book: '书', web_search: 'AI 搜索', self: '自己的想法' };
@@ -36,7 +37,7 @@ export function corpusEntries(state) {
     const capture = caps.get(k.captureId), kind = entryKind(k, capture);
     return { id: k.id, title: k.title, summary: k.text, kind, trust: entryTrust(k, kind), topics: normalizeTopics(k.topics), book: capture?.book || k.book || null, contentType:k.contentType||null,
       claims: (k.claims || []).map(c => ({ text: c.text, quote: c.evidenceQuote || '' })), planPoints:(k.planPoints||[]).map(p=>({kind:p.kind,text:p.text,quote:p.evidenceQuote||''})), activityIds: k.activityIds || [],
-      source: { name: k.sourceTitle || '', url: k.url || '' }, allowed: k.useInPlanning === true, updatedAt: k.updatedAt || k.createdAt || '' };
+      trainingGoals:savedGoalIds(k), bookmark:k.primaryShareUse==='bookmark', source: { name: k.sourceTitle || '', url: k.url || '' }, allowed: k.useInPlanning === true, updatedAt: k.updatedAt || k.createdAt || '' };
   }).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }
 // 所有已用过的主题（供筛选和整理），按使用次数排序。
@@ -67,18 +68,18 @@ function pack(rows, budget, shape) {
 }
 const planShape = (e, ids, want) => ({ id: e.id, title: clip(e.title, 120), kind: SOURCE_KINDS[e.kind], contentType:e.contentType, ...(lowTrust(e.trust) ? { trust: TRUST_LEVELS[e.trust] } : {}), topics: e.topics,
   points: e.claims.length ? [...e.claims].sort((a,b)=>overlap(grams(b.text),want)-overlap(grams(a.text),want)).slice(0,5).map(c => clip(c.text, 200)) : [clip(e.summary, 300)],
-  ...(e.planPoints.length?{planPoints:[...e.planPoints].sort((a,b)=>overlap(grams(b.text),want)-overlap(grams(a.text),want)).slice(0,5).map(p=>({kind:p.kind,text:clip(p.text,200)}))}:{}),activityIds: e.activityIds.filter(id => ids.has(id)) });
+  ...(e.planPoints.length?{planPoints:[...e.planPoints].sort((a,b)=>overlap(grams(b.text),want)-overlap(grams(a.text),want)).slice(0,5).map(p=>({kind:p.kind,text:clip(p.text,200)}))}:{}),activityIds: e.activityIds.filter(id => ids.has(id)),...(e.trainingGoals.length?{trainingGoals:e.trainingGoals.map(id=>TRAINING_GOALS[id]).filter(Boolean)}:{}) });
 
 // 安排训练用：只看用户允许参考的条目。
-export function corpusForPlan(state, { candidateIds = [], text = '', budget = 6000, selectedIds = null } = {}) {
+export function corpusForPlan(state, { candidateIds = [], text = '', budget = 6000, selectedIds = null, trainingGoals = goalsInText(text) } = {}) {
   const ids = new Set(candidateIds), want = grams(text);
   const literalTerms=String(text||'').split(/[\s、,，;；]+/).map(squash).filter(x=>x.length>=2);
   const selected = selectedIds == null ? null : new Set(selectedIds);
-  const scored = corpusEntries(state).filter(e => selected ? selected.has(e.id) : e.allowed).map(e => {
+  const scored = corpusEntries(state).filter(e => !e.bookmark&&(selected ? selected.has(e.id) : e.allowed)).map(e => {
     const hits = e.activityIds.filter(id => ids.has(id)).length;
     const text=entryText(e),ov = overlap(grams(text), want),literalHit=literalTerms.some(term=>squash(text).includes(term));
     // 多个字对可累计；单独一个完整的多字目标词（如「背部」）也足以匹配明确标注的资料。
-    return { e, score: hits * 4 + Math.max(ov >= 2 ? Math.min(ov, 6) : 0,literalHit?2:0) };
+    return { e, score: goalMatch(trainingGoals,e.trainingGoals)*4+hits * 4 + Math.max(ov >= 2 ? Math.min(ov, 6) : 0,literalHit?2:0) };
   }).filter(x => selected || x.score > 0).sort((a, b) => selected ? 0 : b.score - a.score);
   return pack(scored.map(x => x.e), budget, e => planShape(e, ids, want));
 }

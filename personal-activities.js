@@ -1,3 +1,4 @@
+import {trainingFeatureVocabulary,validateTrainingFeatures} from './training-features.js';
 // 我的动作库：视频 / 文字里学到、公共动作库里没有的动作，存成和公共动作完全相同的单元格式。
 // 公共动作库不被修改；个人动作追加进实时注册表（catalog.setPersonalActivities），所以动作详情、记录、
 // 安全检查、器械与场地筛选、本地规则和 AI 安排都照常适用。
@@ -129,7 +130,7 @@ export function buildActivityIntakeInput(state, { capture = null, text = '' } = 
     evidence, userText: capture ? clip(capture.userNote, 500) : '',
     catalog: activities.map(a => ({ id: a.id, name: a.name, aliases: a.aliases.slice(0, 4), category: a.category, ...(a.personal ? { personal: true } : {}) })),
     vocab: { categories: Object.keys(CATEGORIES), phases: Object.keys(phases), regions: Object.keys(bodyRegions), places: Object.keys(places), equipment: Object.keys(equipmentLabels), impacts: Object.keys(IMPACTS), tiers: [1, 2, 3], systems: Object.keys(systems) },
-    limits: { maxCandidates: 6 }
+    trainingFeatureVocabulary, limits: { maxCandidates: 6 }
   };
 }
 export function validateActivityIntake(output, input) {
@@ -142,17 +143,18 @@ export function validateActivityIntake(output, input) {
     const at = `第 ${n + 1} 个动作`, quote = clip(c?.evidenceQuote, 300);
     const piece = input.evidence.find(p => (!c?.evidenceId || p.id === c.evidenceId) && squash(quote) && squash(p.text).includes(squash(quote)));
     if (!piece) { warnings.push(`${at}「${clip(c?.name, 20)}」缺少可核对的原文，已略去`); return; }
-    const lowTrust = piece.evidenceSource === 'workflow_model';
+    const lowTrust = ['workflow_model','ocr_model'].includes(piece.evidenceSource);
+    const trainingFeatures=validateTrainingFeatures(c.trainingFeatures,[piece]);
     let type = c.type, matched = c.matchedActivityId ? activityById(c.matchedActivityId) : null;
     if (['existing', 'variant'].includes(type) && !matched) { warnings.push(`${at}对应的动作不在动作库里，已略去`); return; }
-    if (type === 'existing') { candidates.push({ type, matchedActivityId: matched.id, name: matched.name, evidenceId: piece.id, evidenceQuote: quote, lowTrust, use: normalizeUse(c.use || {}) }); return; }
+    if (type === 'existing') { candidates.push({ type, matchedActivityId: matched.id, name: matched.name, evidenceId: piece.id, evidenceQuote: quote, lowTrust, trainingFeatures, use: normalizeUse(c.use || {}) }); return; }
     if (!['variant', 'new'].includes(type)) { warnings.push(`${at}类型无效，已略去`); return; }
     const checked = normalizeActivityDraft({ ...c.draft, name: c.draft?.name || c.name });
     // 草稿名字其实就是已有动作：改成「已有动作」，不重复新建。
     const same = activities.find(a => [a.name, ...a.aliases].some(x => squash(x) === squash(checked.draft.name)));
-    if (same) { candidates.push({ type: 'existing', matchedActivityId: same.id, name: same.name, evidenceId: piece.id, evidenceQuote: quote, lowTrust, use: null }); warnings.push(`「${checked.draft.name}」动作库里已有，改为关联已有动作`); return; }
+    if (same) { candidates.push({ type: 'existing', matchedActivityId: same.id, name: same.name, evidenceId: piece.id, evidenceQuote: quote, lowTrust, trainingFeatures, use: null }); warnings.push(`「${checked.draft.name}」动作库里已有，改为关联已有动作`); return; }
     if (!checked.ok) { warnings.push(`${at}「${checked.draft.name || '未命名'}」${checked.errors[0]}，已略去`); return; }
-    candidates.push({ type, matchedActivityId: type === 'variant' ? matched.id : null, name: checked.draft.name, evidenceId: piece.id, evidenceQuote: quote, lowTrust, draft: checked.draft });
+    candidates.push({ type, matchedActivityId: type === 'variant' ? matched.id : null, name: checked.draft.name, evidenceId: piece.id, evidenceQuote: quote, lowTrust, trainingFeatures, draft: checked.draft });
   });
   if (!candidates.length) return { ok: false, errors: warnings.length ? warnings : ['没有可用的动作候选'] };
   return { ok: true, status: 'ok', candidates, warnings };

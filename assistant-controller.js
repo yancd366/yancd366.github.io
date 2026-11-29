@@ -27,6 +27,22 @@ export function createAssistantController({scope,store,getState,ask,knowledge,se
   async load(context={}){const loaded=await store.load(scope);if(loaded&&(!Array.isArray(loaded.messages)||typeof loaded.id!=='string'||typeof loaded.draftText!=='string'))throw Error('本机对话格式异常，请保留当前数据后再试。');thread=loaded||newAssistantThread(context);if(!valid())return;if(context.label&&!thread.messages.length)thread.context=context;paint();},
   async draft(text,allowWeb){if(!thread||busy||!valid())return;thread.draftText=String(text||'').slice(0,8000);thread.allowWeb=Boolean(allowWeb);try{await persist();}catch(e){error=e.message;}},
   async start(context={}){if(busy)return;await saves.catch(()=>{});thread=newAssistantThread(context);error='';await persist();paint();},
+  async openContext(context={}){
+   if(!valid()||!thread)throw Error('暂时无法打开对话，请刷新后重试。');
+   const current=thread.context,card=context.kind==='knowledge_card',currentCard=current?.kind==='knowledge_card';
+   if(card&&currentCard&&current.knowledgeId===context.knowledgeId)return;
+   if(!card&&!currentCard&&!context.label)return;
+   if(busy)throw Error('请等待当前对话结束，或先停止生成。');
+   if(!card&&!currentCard){
+    if(context.label&&(thread.messages.length||current?.kind!==context.kind))await api.start(context);
+    return;
+   }
+   await saves.catch(()=>{});
+   const prior=(await api.history()).find(row=>card?row.context?.kind==='knowledge_card'&&row.context.knowledgeId===context.knowledgeId:!context.label&&row.context?.kind!=='knowledge_card');
+   if(!valid()||busy)return;
+   if(prior){thread=structuredClone(prior);error='';await persist();paint();}
+   else await api.start(context);
+  },
   async clearContext(){if(!busy){thread.context={};await persist();paint();}},
   async history(){return store.history?store.history(scope):[thread];},
   async select(id){if(busy)return;await saves.catch(()=>{});const rows=await api.history(),selected=rows.find(x=>x.id===id);if(!selected)return;thread=structuredClone(selected);error='';await persist();paint();},
@@ -51,10 +67,19 @@ export function createAssistantController({scope,store,getState,ask,knowledge,se
   async send(value,{planMessageId=null}={}){if(busy||!valid()||!thread)return;const text=assistantText(value);
    const explicit=planMessageId&&thread.messages.find(m=>m.id===planMessageId&&m.planPreview&&!m.planReplacedBy&&!m.planUsed);
    if(planMessageId&&!explicit)throw Error('这套预览已变化，请从当前版本调整。');
-   const followup=trainingPlan&&(explicit||planForAssistantFollowup(thread,text));
-   thread.allowWeb=assistantOnlinePermission(text,thread.allowWeb);const input=buildAssistantInput(getState(),thread,text),ticket=++generation;thread.messages.push({id:crypto.randomUUID(),role:'user',text});thread.draftText='';thread.updatedAt=new Date().toISOString();busy=true;progress='正在理解需求并查找动作库…';error='';paint();
-   try{await persist();if(ticket!==generation||!valid())return;let result=followup?await makeTrainingPreview(text,followup,ticket):input.actionTask?.savedScene&&input.actionTask.editRequest?{intent:'clarify',text:'这组动作已保存到场景，请打开场景编辑页调整，确认后更新。',savedScene:input.actionTask.savedScene,query:input.taskQuery}:assistantProvidedLink(text)||await ask('assistant-turn',input,x=>validateAssistantTurn(x,input));if(ticket!==generation||!valid())return;
-    if(!result)return;
+   const cardMode=thread.context?.kind==='knowledge_card',followup=!cardMode&&trainingPlan&&(explicit||planForAssistantFollowup(thread,text));
+   thread.allowWeb=!cardMode&&assistantOnlinePermission(text,thread.allowWeb);const input=buildAssistantInput(getState(),thread,text),ticket=++generation;thread.messages.push({id:crypto.randomUUID(),role:'user',text});thread.draftText='';thread.updatedAt=new Date().toISOString();busy=true;progress=cardMode?'正在阅读这张知识卡…':'正在理解需求并查找动作库…';error='';paint();
+   try{
+    await persist();
+    if(!live(ticket))return;
+    let result;
+    if(followup)result=await makeTrainingPreview(text,followup,ticket);
+    else if(input.actionTask?.savedScene&&input.actionTask.editRequest)result={intent:'clarify',text:'这组动作已保存到场景，请打开场景编辑页调整，确认后更新。',savedScene:input.actionTask.savedScene,query:input.taskQuery};
+    else{
+      const link=cardMode?null:assistantProvidedLink(text);
+      result=link||await ask('assistant-turn',input,x=>validateAssistantTurn(x,input));
+    }
+    if(!result||!live(ticket))return;
     if(result.handoff==='plan'&&trainingPlan){result=await makeTrainingPreview(text,null,ticket);if(!result||!live(ticket))return;}
     if(result.handoff==='scene'){result={intent:'scene_review',text:'先核对要加入的动作与场景设置，确认后才保存。',query:result.query,sceneDraft:sceneDraftFromTask(thread,text,getState())};}
     if(result.intent==='knowledge'&&knowledge){progress='正在查阅你允许参考的知识…';paint();result={...result,...await knowledge(result.query)};if(ticket!==generation||!valid())return;}

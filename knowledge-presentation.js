@@ -18,7 +18,8 @@ export function isActionImage(image){
 
 export function shareUses(knowledge,capture){
   if(!capture?.rawUrl&&!knowledge.url)return [];
-  if(knowledge.linkOnly&&!capture?.cardDraft)return knowledge.followAlong?['follow']:['bookmark'];
+  if(knowledge.primaryShareUse==='bookmark')return ['bookmark'];
+  if(!knowledge.primaryShareUse&&knowledge.linkOnly&&!capture?.cardDraft)return knowledge.followAlong?['follow']:['bookmark'];
   const draft=capture?.cardDraft,brief=knowledge.sourceBrief||draft?.sourceBrief||capture?.sourceBrief;
   const type=knowledge.contentType||draft?.contentType||brief?.primaryType;
   const types=[type,...(brief?.secondaryTypes||[])];
@@ -26,7 +27,11 @@ export function shareUses(knowledge,capture){
   if(knowledge.followAlong||types.includes('follow_along'))uses.push('follow');
   if(types.includes('movement_demo')||knowledge.activityIds?.length||capture?.actionSegments?.length||capture?.imageEvidence?.some(isActionImage)||capture?.liveVideoEvidence?.some(x=>x.status==='analyzed'))uses.push('actions');
   if(types.some(t=>['training_idea','training_plan','mixed'].includes(t))||(!['follow_along','movement_demo'].includes(type)&&(knowledge.claims?.length||draft?.claims?.length||capture?.noteBody||(!capture&&knowledge.status==='saved'&&knowledge.text))))uses.push('summary');
-  return uses;
+  return Object.hasOwn(SHARE_USES,knowledge.primaryShareUse)?[...new Set([knowledge.primaryShareUse,...uses])]:uses.length?uses:['bookmark'];
+}
+export function primaryShareUse(knowledge,capture){
+  if(Object.hasOwn(SHARE_USES,knowledge.primaryShareUse))return knowledge.primaryShareUse;
+  return shareUses(knowledge,capture)[0]||'bookmark';
 }
 const platforms=new Set(['douyin','xiaohongshu','bilibili']);
 export function knowledgePresentation(knowledge,capture){
@@ -35,7 +40,7 @@ export function knowledgePresentation(knowledge,capture){
   const updated=saved?(capture?.ingestStatus==='queued'?'正在更新，原卡仍可查看':capture?.cardDraft?'有新草稿待核对':capture?.ingestStatus==='failed'&&!manual?'本次更新未完成，原卡已保留':''):'';
   const step=saved?3:id==='review'?2:1;
   return {id,...KNOWLEDGE_STATES[id],action:manual&&!saved?'自己整理':KNOWLEDGE_STATES[id].action,notice:updated,
-    flow:Boolean(capture&&platforms.has(capture.platform)&&capture.rawUrl&&!manual&&!knowledge.linkOnly),
+    flow:Boolean(capture&&platforms.has(capture.platform)&&capture.rawUrl&&!manual&&!knowledge.linkOnly&&knowledge.primaryShareUse!=='bookmark'),
     steps:['收藏','解析','核对','入库'].map((label,index)=>({label,state:saved?'done':index<step?'done':index===step?id==='attention'?'failed':'current':'next'}))};
 }
 export function cleanKnowledgeTitle(value){

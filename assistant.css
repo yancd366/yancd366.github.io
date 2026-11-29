@@ -21,3 +21,10 @@
 .assistant-plan-preview form input{font-size:16px;margin-top:4px;min-height:44px}
 .assistant-plan-preview form button{white-space:nowrap}
 @media(max-width:380px){.assistant-plan-preview form{grid-template-columns:1fr}}
+
+.assistant-card-context{display:flex;align-items:center;gap:12px;flex:none;min-width:0;margin:0 16px;padding:0 12px;border:1px solid #dce7e0;border-radius:10px;background:#eef4f0;color:#3c5c49;font-size:13px}
+.assistant-card-context strong{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.assistant-card-context button{flex-shrink:0;min-height:44px;font-size:12px;white-space:nowrap}
+.card-question-options{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}
+.card-question-options button{min-height:44px;font-size:13px;white-space:nowrap}
+.assistant-card-page #assistant-form .assistant-composer-actions{justify-content:flex-end}

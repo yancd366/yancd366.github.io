@@ -1,3 +1,4 @@
+import {trainingFeatureVocabulary,validateTrainingFeatures} from './training-features.js';
 import {esc} from './ui.js';
 export const BRIEF_TYPES={training_idea:'知识与经验',movement_demo:'动作教学',training_plan:'训练方案',follow_along:'整套跟练',mixed:'混合内容',other:'其他',unclear:'尚不明确'};
 export const FUTURE_USES={read:'阅读知识',movement:'查阅动作',plan:'参考训练安排',follow:'打开原内容跟练'};
@@ -5,7 +6,7 @@ export const AUTHOR_KINDS={effect:'作者声称的效果',instruction:'做法与
 const txt=(x,max)=>typeof x==='string'?x.trim().slice(0,max):'';
 const refs=(items,pieces)=>Array.isArray(items)?items.slice(0,6).flatMap(r=>{const quote=txt(r?.evidenceQuote,500),piece=pieces.find(p=>p.id===r?.evidenceId&&quote&&p.text.includes(quote));return piece?[{evidenceId:piece.id,evidenceQuote:quote,evidenceKind:piece.kind,evidenceSource:piece.evidenceSource||'user',...(piece.startMs!=null?{startMs:piece.startMs,endMs:piece.endMs}:{}),...(piece.imageIndex!=null?{imageIndex:piece.imageIndex}:{})}]:[]}):[];
 export function evidenceSignature(pieces){const text=JSON.stringify(pieces.map(p=>[p.id,p.kind,p.text,p.startMs,p.endMs]));let hash=2166136261;for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),16777619);return `${text.length}:${hash>>>0}`;}
-export function buildSourceBriefInput(input){return {source:input.source,evidence:input.evidence,types:BRIEF_TYPES,futureUses:FUTURE_USES,existingTopics:input.existingTopics||[],limits:{summaryCharacters:160,maxTags:5}};}
+export function buildSourceBriefInput(input){return {source:input.source,evidence:input.evidence,types:BRIEF_TYPES,futureUses:FUTURE_USES,trainingFeatureVocabulary,existingTopics:input.existingTopics||[],limits:{summaryCharacters:160,maxTags:5}};}
 const DETAIL_FOCUS={training_idea:'优先提炼观点、作者说法与证据；没有动作不生成动作清单。',movement_demo:'优先整理完整动作做法和来源提示；左右侧、准备和回位不拆成新的独立观点。',training_plan:'优先整理明确的目标、频率、训练日、顺序和剂量；不是个人训练处方。',follow_along:'优先总结训练范围与流程，保留原视频跟练用途；不强制逐个提取动作。',mixed:'分别保留知识观点与来源方案，动作提取留作用户按需操作。'};
 export function buildSourceDetailInput(input,brief){return {...input,...(brief?{sourceBrief:brief}:{}),organizationFocus:DETAIL_FOCUS[brief?.primaryType]||'独立读取原材料，判断内容类型后整理，不为凑字段编造。'};}
 export function validateSourceBrief(output,pieces){
@@ -16,7 +17,8 @@ export function validateSourceBrief(output,pieces){
  if(!references.length||references.length!==(b.references||[]).length)return {ok:false,errors:['简介需要逐字对应现有材料的来源依据。']};
  if(/诊断|治愈|根治|治疗|矫正/.test(b.summary))return {ok:false,errors:['简介不能转述为医学承诺；作者原话可单独放作者说法。']};
  const list=(x,max,n)=>Array.isArray(x)?[...new Set(x.filter(v=>typeof v==='string').map(v=>txt(v,n)).filter(Boolean))].slice(0,max):[];
- return {ok:true,status:'ok',brief:{version:1,title:txt(b.title,60),summary:txt(b.summary,300),primaryType:b.primaryType,secondaryTypes:list(b.secondaryTypes,2,30).filter(v=>Object.hasOwn(BRIEF_TYPES,v)&&v!==b.primaryType),tags:list(b.tags,5,16),bodyRegions:list(b.bodyRegions,5,16),futureUses:list(b.futureUses,4,20).filter(v=>Object.hasOwn(FUTURE_USES,v)),uncertainties:list(b.uncertainties,3,160),references,evidenceSignature:evidenceSignature(pieces)}};
+ const trainingFeatures=validateTrainingFeatures(b.trainingFeatures,pieces);
+ return {ok:true,status:'ok',brief:{version:1,title:txt(b.title,60),summary:txt(b.summary,300),primaryType:b.primaryType,secondaryTypes:list(b.secondaryTypes,2,30).filter(v=>Object.hasOwn(BRIEF_TYPES,v)&&v!==b.primaryType),tags:list(b.tags,5,16),bodyRegions:list(b.bodyRegions,5,16),futureUses:list(b.futureUses,4,20).filter(v=>Object.hasOwn(FUTURE_USES,v)),uncertainties:list(b.uncertainties,3,160),references,...(Object.keys(trainingFeatures).length?{trainingFeatures}:{}),evidenceSignature:evidenceSignature(pieces)}};
 }
 export function validateAuthorStatements(items,pieces){
  if(items==null)return {statements:[],warnings:[]};

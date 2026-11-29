@@ -11,6 +11,7 @@ import {plannerOrder} from './planner-layout.js';
 import {regionExtras} from './activity-regions.js';
 import {validateSourceExtractions} from './source-extractions.js';
 import {validateScenesStore,reconcileSceneDays} from './movement-scenes.js';
+import {validateStoredTrainingFeatures} from './training-features.js';
 import {validateStudioShape,studioDataForStorage} from './training-studio.js';
 const publicIds=publicActivities.map(a=>a.id);
 const id=x=>typeof x==='string'&&/^[-_a-zA-Z0-9:.]{1,150}$/.test(x);
@@ -61,6 +62,17 @@ export function normalizeStore(data){
   for(const n of s.notes){if(!known.has(n.activityId)||typeof n.text!=='string')throw new Error('心得格式无效。');n.history=n.history||[];array(n.history,'心得历史');}
   for(const k of s.knowledge){if(typeof k.title!=='string'||typeof k.text!=='string'||!Array.isArray(k.activityIds)||k.activityIds.some(x=>!known.has(x)))throw new Error('知识条目格式无效。');if(k.contentType!=null&&typeof k.contentType!=='string')throw new Error('知识内容分类无效。');if(k.planPoints!=null){array(k.planPoints,'训练方案要点');for(const p of k.planPoints)if(typeof p?.kind!=='string'||typeof p?.text!=='string'||typeof p?.evidenceQuote!=='string')throw new Error('训练方案要点格式无效。');}k.contentType ||= null;k.planPoints ||= [];}
   for(const k of s.knowledge)if(k.followAlong!=null)validateFollowAlong(k.followAlong);
+  for(const k of s.knowledge){
+    if(k.primaryShareUse!=null&&!['follow','actions','summary','bookmark'].includes(k.primaryShareUse))throw Error('收藏主分类无效。');
+    validateStoredTrainingFeatures(k.trainingFeatures);
+    if(k.activityTrainingFeatures!=null){
+      if(typeof k.activityTrainingFeatures!=='object'||Array.isArray(k.activityTrainingFeatures))throw Error('动作标签格式无效。');
+      for(const [activityId,features] of Object.entries(k.activityTrainingFeatures)){
+        if(!id(activityId))throw Error('动作标签引用无效。');
+        validateStoredTrainingFeatures(features);
+      }
+    }
+  }
   for(const c of s.captures||[]){
     if(c.sourceMedia!=null){
       if(!Array.isArray(c.sourceMedia)||c.sourceMedia.length>36)throw Error('来源配图缓存格式无效。');const seen=new Set();

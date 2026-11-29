@@ -1,3 +1,4 @@
+import {TRAINING_GOALS,goalsInText,relatedActionGoals} from './training-features.js';
 // Pure helpers for AI-assisted features. The model proposes; these functions decide what it sees
 // and what is allowed back in. Nothing here calls a network service.
 import { activities, activityById, goals, places, equipmentLabels, bodyRegions, systems, tiers, phases } from './catalog.js';
@@ -136,9 +137,14 @@ export function buildPlanInput(state, request, { now = new Date(), previousPlan 
   const selected = selectedReferenceIds || state.settings?.planningReferences?.selectedIds || [];
   const includeAuto = useCorpus && mode === 'auto';
   const includeSelected = useCorpus && mode === 'selected';
+  const trainingGoals=goalsInText([request.userText,request.preferences].filter(Boolean).join(' '));
+  const actionGoals=relatedActionGoals(state,request,useCorpus?mode:'none',selected);
+  const matchedActionGoals=Object.fromEntries(candidates.filter(a=>actionGoals[a.id]).map(a=>[a.id,actionGoals[a.id].map(id=>TRAINING_GOALS[id])]));
+  candidates.sort((a,b)=>Number(Boolean(actionGoals[b.id]))-Number(Boolean(actionGoals[a.id])));
   return {
     today: localDate(now),
     request: {
+      ...(trainingGoals.length?{trainingGoals:trainingGoals.map(id=>TRAINING_GOALS[id])}:{}),
       minutes: request.minutes, place: places[request.place], focus: goals[request.focus], readiness: READINESS[request.readiness],
       durationRange:request.timeMode==='training'?{min:10,max:120}:null,
       targetRegions: (request.targetRegions || []).map(r => bodyRegions[r].label), preferredSystems: (request.preferredSystems || []).map(s => systems[s]),
@@ -155,13 +161,14 @@ export function buildPlanInput(state, request, { now = new Date(), previousPlan 
     // 只送用户允许「温和参考」、仍有效的已确认观察；「仅保存」和已归档的不进上下文。
     abilityObservations:activeAssessments(state.assessments,now).filter(a=>a.recommendationUse==='gentle_preference').slice(-12).map(a=>({id:a.id,observedAt:a.observedAt,dimension:abilityDimensions[a.dimension]?.label||a.dimension,signal:abilitySignals[a.signal]||a.signal,bodyAreas:(a.bodyAreas||[]).map(x=>abilityAreas[x]||x),side:abilitySides[a.side]||'',context:a.context||'',note:clip(a.note,200),...(a.taskId?{relatedActivityIds:SELF_CHECK_TASKS.find(t=>t.id===a.taskId)?.prefers||[]}:{}),use:'温和参考：只影响安全候选内的排序'})),
     // 从全部长期知识里按相关性挑（与候选动作、今天要求的字面重合），只受字数预算限制。
-    personalKnowledge: includeAuto ? corpusForPlan(state, { candidateIds: [...ids], text: corpusQuery(request) }) : includeSelected ? corpusForPlan(state, { candidateIds: [...ids], text: corpusQuery(request), selectedIds: selected }) : [],
+    personalKnowledge: includeAuto ? corpusForPlan(state, { candidateIds: [...ids], text: corpusQuery(request),trainingGoals }) : includeSelected ? corpusForPlan(state, { candidateIds: [...ids], text: corpusQuery(request), selectedIds: selected,trainingGoals }) : [],
     // 选中的方法卡单独作为 methodPreference 发送，不再重复出现在总结里。
     knowledgeSummaries: includeAuto ? summariesForPlan(state, { text: corpusQuery(request) }).filter(c => c.id !== activeMethodPreference(state)?.card.id) : includeSelected ? summariesForPlan(state, { text: corpusQuery(request), selectedIds: selected }).filter(c => c.id !== activeMethodPreference(state)?.card.id) : [],
     methodPreference: useCorpus && (mode === 'auto' || selected.includes(activeMethodPreference(state)?.card.id)) ? methodPlanInput(activeMethodPreference(state), [...ids]) : null,
     personalNotes: includeAuto ? state.notes.filter(n => ids.has(n.activityId) && n.text.trim()).map(n => ({ activityId: n.activityId, text: clip(n.text) })) : [],
     // 用户确认过的动作用途（例如某动作「热身 · 髋腿」），只给本次候选里的动作。
     activityUses: (includeAuto ? state.activityUses || [] : []).filter(u => ids.has(u.activityId)).map(u => ({ activityId: u.activityId, use: useLabel(u), note: u.note || '' })),
+    ...(Object.keys(matchedActionGoals).length?{matchedActionGoals}:{}),
     candidateColumns: CANDIDATE_COLUMNS,
     candidates: candidates.map(candidateLine),
     progressionStandards: Object.fromEntries(candidates.filter(a => a.standardsVerified && a.standards.length).map(a => [a.id, a.standards.map(x => `${x.label} ${x.value}`).join('；')])),

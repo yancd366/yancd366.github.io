@@ -1,4 +1,4 @@
-const CACHE='xundong-shell-v46';
+const CACHE='xundong-shell-v47';
 const ASSETS=['/','/styles.css','/app.js','/views.js','/ui.js','/domain.js','/catalog.js','/ai.js','/ai-direct.js','/skill-prompts.js','/training.js','/timing.js','/abilities.js','/knowledge.js','/creators.js','/saved-plans.js','/corpus.js','/activity-uses.js','/digest.js','/sources.js','/personal-activities.js','/media-store.js','/method-plan.js','/self-check.js','/ingest.js','/safety.js','/storage.js','/experience.js','/icon.svg','/manifest.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png',...['entry','core','gym','bodyweight','convict','isometric','boxing','mobility','functional','foot-hand-rope'].map(x=>`/library/${x}.js`)];
 ASSETS.push('/account.html','/account.css','/account-config.js','/account-scope.js','/account-client.js','/account-view.js','/account-portal.js','/cloud-backup.js');
 ASSETS.push('/cloud-media.js','/source-media-cache.js');
@@ -7,12 +7,12 @@ ASSETS.push('/free-training.js','/free-training-view.js','/free-training.css','/
 ASSETS.push('/activity-review.js','/image-compression.js');
 ASSETS.push('/knowledge-presentation.js','/knowledge-cards.css');
 ASSETS.push('/media-policy.js');
-ASSETS.push('/knowledge-notebook.js','/knowledge-image-view.js');
+ASSETS.push('/knowledge-notebook.js','/knowledge-image-view.js','/share-review.js','/training-features.js');
 ASSETS.push('/follow-along.js');
 ASSETS.push('/training-duration.js','/training-add.js','/training-clips.js','/clip-evidence.js');
 ASSETS.push('/library-browse.js');
 ASSETS.push('/library-browser-view.js','/library-browser.css');
-ASSETS.push('/assistant-core.js','/assistant-store.js','/assistant-controller.js','/assistant-view.js','/assistant.css');
+ASSETS.push('/assistant-core.js','/assistant-store.js','/assistant-controller.js','/assistant-view.js','/assistant-knowledge-card.js','/assistant.css');
 ASSETS.push('/assistant-source.js');
 ASSETS.push('/assistant-research.js','/assistant-io.js','/assistant-tasks.js','/assistant-scene-view.js','/assistant-plan.js');
 ASSETS.push('/daily-practice.js');

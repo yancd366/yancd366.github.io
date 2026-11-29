@@ -3,6 +3,7 @@ import {esc,icon} from './ui.js';
 import {activityById} from './catalog.js';
 import {assistantCandidatesHTML,assistantSceneCardHTML,sceneSavedHTML} from './assistant-scene-view.js';
 import {assistantProvidedLink} from './assistant-research.js';
+import {cleanKnowledgeTitle} from './knowledge-presentation.js';
 function researchHTML(m,captures=[]){
  if(m.sceneDraft)return assistantSceneCardHTML(m);
  if(m.savedScene&&!m.actions?.length)return sceneSavedHTML(m.savedScene);
@@ -18,19 +19,29 @@ function messageHTML(m,n,captures,busy){
  ${assistantCandidatesHTML(m,busy)}
  ${assistantPlanHTML(m,busy)}
  ${m.knowledgeAnswer?.answer?`<details class="assistant-citations"><summary>查看知识引用</summary>${m.knowledgeAnswer.answer.flatMap(p=>p.sources).map(src=>`<p><strong>${esc(src.title)}</strong></p><blockquote>${esc(src.quote)}</blockquote>`).join('')}</details>`:''}
+ ${m.cardReferences?.length?`<details class="assistant-citations"><summary>查看卡片依据</summary>${m.cardReferences.map(src=>`<p><strong>${esc(src.label)}</strong></p><blockquote>${esc(src.quote)}</blockquote>`).join('')}</details>`:''}
  ${m.intent==='research_action'&&!m.searchPoints?`<button class="secondary" data-assistant-research="${n}">查找教学与示范 ${icon('search')}</button>`:''}
  ${m.intent==='research_action'?`<button class="text-button" data-assistant-keep="${esc(m.id)}" ${m.savedNoteId?'disabled':''}>${m.savedNoteId?'已暂存到知识库':'暂存线索'}</button>`:''}
  ${m.knowledgeId&&!m.intake?`<button class="secondary" data-open-knowledge="${esc(m.knowledgeId)}">打开来源知识卡</button>`:''}
  ${m.handoff?`<button class="secondary" data-assistant-handoff="${esc(m.handoff)}" data-message="${esc(m.id)}">打开${{plan:'训练安排',log:'记录整理',body:'身体情况',scene:'日常场景'}[m.handoff]}</button>`:''}</article>`;
 }
-export function assistantHistoryHTML(rows,thread){
- return `<div class="assistant-history">${rows.length?rows.map(t=>`<button class="assistant-history-row" data-assistant-thread="${esc(t.id)}" ${t.id===thread?.id?'aria-current="true"':''}><strong>${esc(t.messages.find(m=>m.role==='user')?.text.slice(0,48)||'新对话')}</strong><small>${esc(new Date(t.updatedAt||t.createdAt).toLocaleDateString('zh-CN'))}</small></button>`).join(''):'<p class="muted">还没有对话。</p>'}
+export function assistantHistoryHTML(rows,thread,knowledge=[]){
+ return `<div class="assistant-history">${rows.length?rows.map(t=>{
+ const card=t.context?.kind==='knowledge_card'?knowledge.find(k=>k.id===t.context.knowledgeId):null;
+ const label=card?cleanKnowledgeTitle(card.title):t.messages.find(m=>m.role==='user')?.text.slice(0,48)||'新对话';
+ return `<button class="assistant-history-row" data-assistant-thread="${esc(t.id)}" ${t.id===thread?.id?'aria-current="true"':''}><strong>${esc(label)}</strong><small>${esc(new Date(t.updatedAt||t.createdAt).toLocaleDateString('zh-CN'))}</small></button>`;
+ }).join(''):'<p class="muted">还没有对话。</p>'}
  ${thread?.context?.label?`<details><summary>当前资料关联：${esc(thread.context.label)}</summary><button class="secondary" data-assistant-context-clear>解除资料关联</button></details>`:''}
  <button class="text-button" data-action="ai-settings">AI 服务设置 ${icon('arrow')}</button><p class="small muted">对话保存在当前账号的本机分区。动作草稿核对后才写入动作库。</p></div>`;
 }
-export function assistantHTML(thread,{busy=false,canCancel=true,progress='',error='',captures=[]}={}){
+export function assistantHTML(thread,{busy=false,canCancel=true,progress='',error='',captures=[],knowledge=[]}={}){
  const messages=thread?.messages||[];
- return `<section class="assistant-page"><header class="assistant-heading"><button class="assistant-icon-button" data-assistant-back aria-label="返回">${icon('arrow','assistant-back-icon')}</button><h1>循动助手</h1><button class="assistant-icon-button" data-assistant-history aria-label="历史对话" ${busy?'disabled':''}>${icon('clock')}</button><button class="assistant-icon-button" data-assistant-new aria-label="新对话" ${busy?'disabled':''}>${icon('edit')}</button></header>
- <div class="assistant-messages" role="log" aria-label="对话内容" aria-live="polite" data-thread="${esc(thread?.id||'')}">${messages.length?messages.map((m,n)=>messageHTML(m,n,captures,busy)).join(''):'<div class="assistant-welcome"><h2>今天想了解什么？</h2><p>找动作、看做法、安排训练。</p></div>'}${busy?`<p class="assistant-progress" role="status">${esc(progress||'正在理解你的需求…')}</p>`:''}${error?`<p class="notice error">${esc(error)}</p>`:''}</div>
- <form id="assistant-form"><label for="assistant-input" class="assistant-sr">输入需求、动作名称或分享链接</label><textarea id="assistant-input" name="text" maxlength="8000" rows="1" required placeholder="输入需求、动作名称或分享链接…" ${busy?'disabled':''}>${esc(thread?.draftText||'')}</textarea><div class="assistant-composer-actions"><label class="assistant-web"><input type="checkbox" name="web" aria-label="允许联网补充" ${thread?.allowWeb?'checked':''} ${busy?'disabled':''}>${icon('globe')}<span>${thread?.allowWeb?'联网已开':'联网'}</span></label><button class="assistant-send" type="${busy?'button':'submit'}" ${busy&&canCancel?'data-assistant-cancel':''} ${busy&&!canCancel?'disabled':''} aria-label="${busy&&canCancel?'停止生成':'发送消息'}">${icon(busy?'stop':'send')}</button></div></form></section>`;
+ const cardMode=thread?.context?.kind==='knowledge_card';
+ const card=cardMode?knowledge.find(k=>k.id===thread.context.knowledgeId):null,missing=cardMode&&!card;
+ const placeholder=cardMode?'问问这张卡怎么整理…':'输入需求、动作名称或分享链接…';
+ const welcome=cardMode?`<div class="assistant-welcome"><div class="card-question-options">${['这条适合怎么整理？','哪些可以提取成动作？'].map(q=>`<button class="secondary" data-card-question="${q}" ${busy||missing?'disabled':''}>${q}</button>`).join('')}</div></div>`:'<div class="assistant-welcome"><h2>今天想了解什么？</h2><p>找动作、看做法、安排训练。</p></div>';
+ return `<section class="assistant-page${cardMode?' assistant-card-page':''}"><header class="assistant-heading"><button class="assistant-icon-button" data-assistant-back aria-label="返回">${icon('arrow','assistant-back-icon')}</button><h1>循动助手</h1><button class="assistant-icon-button" data-assistant-history aria-label="历史对话" ${busy?'disabled':''}>${icon('clock')}</button><button class="assistant-icon-button" data-assistant-new aria-label="新对话" ${busy?'disabled':''}>${icon('edit')}</button></header>
+ ${card?`<div class="assistant-card-context"><strong>${esc(cleanKnowledgeTitle(card.title))}</strong><button class="text-button" data-open-knowledge="${esc(card.id)}">看原卡</button></div>`:missing?'<p class="assistant-card-context">知识卡已移除</p>':''}
+ <div class="assistant-messages" role="log" aria-label="对话内容" aria-live="polite" data-thread="${esc(thread?.id||'')}">${messages.length?messages.map((m,n)=>messageHTML(m,n,captures,busy)).join(''):missing?'':welcome}${busy?`<p class="assistant-progress" role="status">${esc(progress||'正在理解你的需求…')}</p>`:''}${error?`<p class="notice error">${esc(error)}</p>`:''}</div>
+ <form id="assistant-form"><label for="assistant-input" class="assistant-sr">${placeholder}</label><textarea id="assistant-input" name="text" maxlength="8000" rows="1" required placeholder="${placeholder}" ${busy||missing?'disabled':''}>${esc(thread?.draftText||'')}</textarea><div class="assistant-composer-actions">${cardMode?'':`<label class="assistant-web"><input type="checkbox" name="web" aria-label="允许联网补充" ${thread?.allowWeb?'checked':''} ${busy?'disabled':''}>${icon('globe')}<span>${thread?.allowWeb?'联网已开':'联网'}</span></label>`}<button class="assistant-send" type="${busy?'button':'submit'}" ${busy&&canCancel?'data-assistant-cancel':''} ${missing||busy&&!canCancel?'disabled':''} aria-label="${busy&&canCancel?'停止生成':'发送消息'}">${icon(busy?'stop':'send')}</button></div></form></section>`;
 }

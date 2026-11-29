@@ -1,3 +1,4 @@
+import {sourceReviewGroups,shareFeatureDisplay} from './share-review.js';
 import {knowledgeImageSections} from './knowledge-image-view.js';
 import { activities, goals, places, equipmentLabels, bodyRegions, regionLabel, systems, tiers, phases } from './catalog.js';
 export {libraryHTML} from './library-browser-view.js';
@@ -9,11 +10,11 @@ import { creatorGroups } from './creators.js';
 import { pendingDigest } from './digest.js';
 import { METHOD_MODES, plannableMethodCards } from './method-plan.js';
 import { entryKind, entryTrust, lowTrust, SOURCE_KINDS, TRUST_LEVELS, normalizeTopics, corpusTopics, storageUsage, corpusEntries } from './corpus.js';
-import { CONTENT_TYPES, PLAN_POINT_KINDS } from './knowledge.js';
+import { PLAN_POINT_KINDS } from './knowledge.js';
 import { esc, icon, badge, dateText, empty, elapsedText } from './ui.js';
 import {freeWorkoutHTML} from './free-training-view.js';
 import {activityMediaHTML} from './activity-media.js';
-import {knowledgePresentation,cleanKnowledgeTitle,knowledgeExcerpt,knowledgeAddedDate,newestKnowledgeFirst,SHARE_USES,shareUses} from './knowledge-presentation.js';
+import {knowledgePresentation,cleanKnowledgeTitle,knowledgeExcerpt,knowledgeAddedDate,newestKnowledgeFirst,SHARE_USES,shareUses,primaryShareUse} from './knowledge-presentation.js';
 import {previewDaysFor} from './media-policy.js';
 import {notebookReadModel,notebookPointsHTML,notebookSummaryHTML,sourceQuoteHTML} from './knowledge-notebook.js';
 import {sourceBriefHTML,authorStatementsHTML} from './source-brief.js';
@@ -173,13 +174,17 @@ function knowledgeStateHTML(p){return `<span class="knowledge-state state-${p.id
 function knowledgeFlowHTML(p){
   return p.flow?`<ol class="knowledge-flow" aria-label="收藏整理进度">${p.steps.map((step,n)=>`<li class="flow-${step.state}" ${step.state==='current'||step.state==='failed'?'aria-current="step"':''}><span class="flow-node" aria-hidden="true">${step.state==='done'?icon('check'):step.state==='failed'?'!':n+1}</span><span>${step.label}</span></li>`).join('')}</ol>`:'';
 }
-function shareUsesHTML(k,c){
-  const uses=shareUses(k,c);
-  return uses.length?`<div class="share-use-tags" aria-label="收藏用途">${uses.map(id=>`<span class="share-use-tag use-${id}">${SHARE_USES[id]}</span>`).join('')}</div>`:'';
+function primaryShareUseHTML(k,c,editable=false){
+  if(!c?.rawUrl&&!k.url)return '';
+  const name=SHARE_USES[primaryShareUse(k,c)];
+  return editable?`<button class="share-use-tag primary-share-use" data-share-features="${esc(k.id)}" aria-label="修改收藏分类">${esc(name)} ${icon('edit')}</button>`:`<span class="share-use-tag primary-share-use">${esc(name)}</span>`;
+}
+function knowledgeAskButton(id){
+  return `<button class="knowledge-ask-button" data-knowledge-ask="${esc(id)}">问 AI</button>`;
 }
 function knowledgePreviewHTML(s,k){
   const c=(s.captures||[]).find(c=>c.knowledgeId===k.id),p=knowledgePresentation(k,c),kind=entryKind(k,c);
-  return `<article class="card knowledge-card knowledge-preview state-${p.id}" data-knowledge-id="${esc(k.id)}"><div class="knowledge-preview-top">${knowledgeStateHTML(p)}<span class="knowledge-preview-kind">${esc(SOURCE_KINDS[kind]||'收藏')}</span></div><h3><button class="knowledge-title-button" data-open-knowledge="${esc(k.id)}">${esc(cleanKnowledgeTitle(k.title))}</button></h3><p class="knowledge-excerpt">${esc(knowledgeExcerpt(k,c))}</p>${shareUsesHTML(k,c)}${knowledgeFlowHTML(p)}<div class="knowledge-preview-bottom"><span class="knowledge-author">${esc(k.sourceTitle||c?.sourceTitle||'我的收藏')}${p.notice?`<small>${esc(p.notice)}</small>`:''}</span><button class="knowledge-next" data-open-knowledge="${esc(k.id)}">${p.action}${icon('arrow')}</button></div></article>`;
+  return `<article class="card knowledge-card knowledge-preview state-${p.id}" data-knowledge-id="${esc(k.id)}"><div class="knowledge-preview-top">${primaryShareUseHTML(k,c)}${knowledgeStateHTML(p)}<span class="knowledge-preview-kind">${esc(SOURCE_KINDS[kind]||'收藏')}</span></div><h3><button class="knowledge-title-button" data-open-knowledge="${esc(k.id)}">${esc(cleanKnowledgeTitle(k.title))}</button></h3><p class="knowledge-excerpt">${esc(knowledgeExcerpt(k,c))}</p>${knowledgeFlowHTML(p)}<div class="knowledge-preview-bottom"><span class="knowledge-author"><span class="knowledge-author-name">${esc(k.sourceTitle||c?.sourceTitle||'我的收藏')}</span>${p.notice?`<small>${esc(p.notice)}</small>`:''}</span><div class="knowledge-preview-actions">${knowledgeAskButton(k.id)}<button class="knowledge-next" data-open-knowledge="${esc(k.id)}">${p.action}${icon('arrow')}</button></div></div></article>`;
 }
 export function knowledgeDetailHTML(s,id){return knowledgeHTML(s,'all','','','',id);}
 export function knowledgeHTML(s,filter,topic='',kind='',use='',detailId=null) {
@@ -218,7 +223,8 @@ export function knowledgeHTML(s,filter,topic='',kind='',use='',detailId=null) {
     const moreActions=queued?'':tooLong?`<button class="text-button" data-copy-video-url="${esc(c.id)}">复制视频链接</button>`:
       `${autoPossible&&(k.status==='saved'||c.ingestStatus==='transcribed'||c.cardDraft)?`<button class="text-button" data-auto-ingest="${esc(c.id)}" data-force-ingest="true">${reparseLabel}</button>`:''}${hasText?`<button class="text-button" data-analyze-capture="${esc(c.id)}">${c?.imageAnalysis?'用已有图像观察整理':'只用现有文字整理'}</button>`:''}${c?`<button class="text-button" data-edit-capture="${esc(c.id)}">补充来源内容</button>`:''}`;
     const planDetail=shown.planPoints?.length?`<section class="notebook-plan"><div class="notebook-section-heading"><span>方案大纲</span><h3>来源里的训练安排（${shown.planPoints.length}）</h3></div><p class="small muted">这是来源方案，不是你的个人训练计划；安排训练时仍需按当天条件调整。</p>${shown.planPoints.map(p=>`<div class="plan-outline-row"><strong>${esc(PLAN_POINT_KINDS[p.kind]||'方案内容')}</strong><span>${esc(p.text)}</span>${sourceQuoteHTML(p)}</div>`).join('')}</section>`:'';
-    const media=images.actions+liveVideoEvidenceHTML+segmentsHTML+omniSegmentsHTML;
+    const batchCount=sourceReviewGroups(s,c).length;
+    const media=(batchCount?`<div class="share-batch-bar"><button class="secondary" data-share-batch="${esc(c.id)}">批量提取</button><span class="small muted">${batchCount} 项待核对</span></div>`:'')+images.actions+liveVideoEvidenceHTML+segmentsHTML+omniSegmentsHTML;
     const sourceUrl=c?.rawUrl||k.url;
     const p=knowledgePresentation(k,c),added=knowledgeAddedDate(k,c);
     const limitNote=tooLong?'<p class="knowledge-update-note">视频超过 30 分钟，不会自动读取或上传；可以自己写总结，原视频链接始终保留。</p>':'';
@@ -229,7 +235,7 @@ export function knowledgeHTML(s,filter,topic='',kind='',use='',detailId=null) {
     const evidenceKind=entryKind(k,c),trust=entryTrust(k,evidenceKind);
     const type=typeOf(k),hasPractice=Boolean(media||k.activityIds?.length);
     const useNote=type==='training_plan'?'保留来源方案，再按你的条件生成安排。':type==='follow_along'?'整套跟练可直接打开原视频；不必逐个提取动作。':type==='mixed'?'同一来源里的观点、方案和练习，放在一起阅读。':'先理解并保存观点；不需要为了入库而添加动作。';
-    return `<article class="card knowledge-card knowledge-detail state-${p.id}" data-knowledge-id="${esc(k.id)}"><header class="knowledge-detail-heading"><div class="knowledge-preview-top">${knowledgeStateHTML(p)}<span class="knowledge-preview-kind">${esc(SOURCE_KINDS[evidenceKind])}${CONTENT_TYPES[type]?` · ${esc(CONTENT_TYPES[type])}`:""}</span></div><h1 id="knowledge-detail-title" tabindex="-1">${esc(cleanKnowledgeTitle(k.title))}</h1><p class="knowledge-author">${esc(k.sourceTitle||c?.sourceTitle||"我的收藏")}</p>${shareUsesHTML(k,c)}${dates}${knowledgeFlowHTML(p)}${p.notice?`<p class="knowledge-update-note">${esc(p.notice)}</p>`:""}${limitNote}<div class="knowledge-detail-actions">${actions}${sourceLink}</div></header>
+    return `<article class="card knowledge-card knowledge-detail state-${p.id}" data-knowledge-id="${esc(k.id)}"><header class="knowledge-detail-heading"><div class="knowledge-preview-top">${primaryShareUseHTML(k,c,true)}${knowledgeStateHTML(p)}<span class="knowledge-preview-kind">${esc(SOURCE_KINDS[evidenceKind])}</span></div><h1 id="knowledge-detail-title" tabindex="-1">${esc(cleanKnowledgeTitle(k.title))}</h1><p class="knowledge-author">${esc(k.sourceTitle||c?.sourceTitle||"我的收藏")}</p>${shareFeatureDisplay(k)}${dates}${knowledgeFlowHTML(p)}${p.notice?`<p class="knowledge-update-note">${esc(p.notice)}</p>`:""}${limitNote}<div class="knowledge-detail-actions">${actions}${c?.rawUrl&&!queued?`<button class="secondary" data-organize-share="${esc(c.id)}">AI 整理</button>`:''}${knowledgeAskButton(k.id)}${sourceLink}</div></header>
     ${sourceBriefHTML(shown.sourceBrief||c?.sourceBrief,{draft:k.status!=='saved'||!shown.sourceBrief,durationMs:c?.resolvedSource?.durationMs})}${authorStatementsHTML(shown.authorStatements)}${followAlongDetailHTML(k,c)}${type==='follow_along'?'<details class="follow-supporting"><summary>查看来源笔记与可选动作</summary>':''}
     <section class="knowledge-detail-section notebook-content"><div class="notebook-section-heading"><span>阅读笔记</span><h2>内容与观点</h2></div>${k.linkOnly?'':`<p class="notebook-use-note">${useNote}</p>`}${shown.sourceBrief||c?.sourceBrief?'<details><summary>补充摘要</summary>':''}${notebookSummaryHTML(shown,badTranscript&&k.status!=='saved'?'未取得可用画面；现有字幕疑似歌词，不能据此提取动作。':k.linkOnly?k.text||'原链接已保存。':k.text)}${shown.sourceBrief||c?.sourceBrief?'</details>':''}${lowTrust(trust)?`<p class="knowledge-trust-note">${icon("info")}${esc(TRUST_LEVELS[trust])}；入库不代表已经专业验证。</p>`:""}${notebook.count?`<p class="notebook-count">共 ${notebook.count} 条观点 · 每条可展开查看来源依据</p>`:""}<div class="knowledge-claims">${claimsHTML}</div>${media}${planDetail}${images.references}${k.activityIds?.length?`<div class="notebook-linked"><span class="small muted">已关联的动作</span><div class="tags">${k.activityIds.map(id=>`<button class="badge" data-detail="${esc(id)}">${esc(getActivity(id)?.name||id)}</button>`).join("")}</div></div>`:""}${normalizeTopics(k.topics).length?`<div class="tags">${normalizeTopics(k.topics).map(t=>`<button class="badge topic" data-knowledge-topic="${esc(t)}"># ${esc(t)}</button>`).join("")}</div>`:""}</section>${type==='follow_along'?'</details>':''}
     <section class="knowledge-detail-section notebook-record"><details class="knowledge-source-record"><summary>来源记录</summary><p class="small muted">${status}</p>${transcript}${c?.ingestWarning?`<p class="knowledge-update-note">${esc(c.ingestWarning)}</p>`:""}${c?.ingestStatus==="failed"?`<details class="knowledge-error"><summary>查看本次未完成的原因</summary><p>${esc(c.ingestError||"链接已保留，可稍后重试。")}</p>${c.lastIngestAttempt?.id?`<p class="small muted">任务 ${esc(c.lastIngestAttempt.id.slice(0,8))} · ${esc(c.lastIngestAttempt.pipelineVersion||"")}</p>`:""}</details>`:""}${k.title!==cleanKnowledgeTitle(k.title)?`<details><summary>原始标题</summary><p>${esc(k.title)}</p></details>`:""}</details></section>
