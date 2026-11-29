@@ -257,7 +257,7 @@ document.addEventListener('change',e=>{
 function canLeaveAction(){
   if(timer){toast('请先结束或取消当前计时。');return false;}
   const forms=[...document.querySelectorAll('#app [data-set-form]')];
-  if(forms.some(form=>form.dataset.initial!==JSON.stringify([...new FormData(form)]))){toast('本组输入还没有保存。请先保存本组，或点“撤销本组输入”。');return false;}
+  if(forms.some(form=>form.dataset.initial!==JSON.stringify([...new FormData(form)]))){toast('本组输入还没有保存。请保存或重置输入。');return false;}
   return true;
 }
 function canApplyCloud(){
@@ -696,7 +696,8 @@ function finishDialog(){
   if(!canLeaveAction())return;
   const p=state.draft;if(!p)return;const completed=p.items.filter(i=>i.status==='completed');
   if(!completed.length){toast('先确认至少一个实际完成的动作。');return;}
-  showModal('练完了，留一点感受',`<p class="muted">已确认 ${completed.length} 个动作，其余将记为跳过。实际时长可留空，不使用计划时长代填。</p><form id="finish-form"><div class="field-row"><label>实际活动时长（分钟）<input name="actualMinutes" type="number" min="1" max="1440" step="1" placeholder="可选"></label><label>费力程度（1～10）<input name="effort" type="number" min="1" max="10" step="1" placeholder="可选"></label></div><label>这次整体感觉如何？<textarea name="feedback" maxlength="4000" placeholder="哪些做起来舒服？有什么新发现？"></textarea></label><details class="feedback-details"><summary>逐项记录组次和心得（可选）</summary>${completed.map(i=>`<div class="item-feedback"><label>${esc(activityName(i))} · 实际组次<input name="sets_${i.id}" value="${esc(setsText(i.actualSetDetails||[]))}" placeholder="${esc(i.prescription?.sets?`计划 ${i.prescription.sets} 组 × ${i.prescription.reps?`${i.prescription.reps} 次`:`${i.prescription.seconds||'?'} 秒`}，填实际完成，如 60kg×8、60kg×8`:'如 60kg×8、60kg×8 或 60秒')}"></label><label>心得<textarea name="item_${i.id}" maxlength="2000" placeholder="可选：这条会保存到本次记录"></textarea></label>${i.activityId?`<label class="checkbox-line"><input type="checkbox" name="pin_${i.id}"> 同时保存为这个动作的长期心得</label>`:''}</div>`).join('')}</details><p class="helper left">组次只记实际完成的，没填就留空，不用计划值代填。</p><button class="primary full" type="submit">保存这次训练 ${icon('check')}</button></form>`);
+  const pending=p.items.filter(i=>i.status==='pending').length;
+  showModal('保存训练',`${pending?`<p class="small muted">${pending} 个未记录动作将记为跳过。</p>`:''}<form id="finish-form"><div class="field-row"><label>实际时长（分钟）<input name="actualMinutes" type="number" min="1" max="1440" step="1" placeholder="可选"></label><label>费力程度（1～10）<input name="effort" type="number" min="1" max="10" step="1" placeholder="可选"></label></div><label>整体感受（可选）<textarea name="feedback" maxlength="4000"></textarea></label><details class="feedback-details"><summary>组次与心得</summary>${completed.map(i=>`<div class="item-feedback"><label>${esc(activityName(i))} · 实际组次<input name="sets_${i.id}" value="${esc(setsText(i.actualSetDetails||[]))}" placeholder="${esc(i.prescription?.sets?`计划 ${i.prescription.sets} 组 × ${i.prescription.reps?`${i.prescription.reps} 次`:`${i.prescription.seconds||'?'} 秒`}，填实际完成，如 60kg×8、60kg×8`:'如 60kg×8、60kg×8 或 60秒')}"></label><label>心得<textarea name="item_${i.id}" maxlength="2000" placeholder="可选：这条会保存到本次记录"></textarea></label>${i.activityId?`<label class="checkbox-line"><input type="checkbox" name="pin_${i.id}"> 同时保存为这个动作的长期心得</label>`:''}</div>`).join('')}</details><button class="primary full" type="submit">保存这次训练 ${icon('check')}</button></form>`);
 }
 function knowledgeDialog(id){
   const k=state.knowledge.find(k=>k.id===id);
@@ -1262,7 +1263,7 @@ document.addEventListener('click',e=>{
       showModal('先记个名字',`<form id="run-custom-form" data-plan="${esc(parent.dataset.plan)}"><label>动作名称<input name="name" required maxlength="80"></label><input type="hidden" name="position" value="${esc(position)}"><p class="helper left">按实际练习记录组次。</p><p class="notice error" data-run-add-error hidden></p><button class="primary full" type="submit">添加到本次</button></form>`);
       break;
     }
-    case 'studio-custom':if(!canLeaveAction())break;showModal('手写训练项',`<form id="studio-custom-form"><label>动作名称<input name="name" required maxlength="80"></label><p class="helper left">仅添加到本次训练，不假装已经识别或加入动作库。</p><button class="primary full" type="submit">添加到本次</button></form>`);break;
+    case 'studio-custom':if(!canLeaveAction())break;showModal('手写训练项',`<form id="studio-custom-form"><label>动作名称<input name="name" required maxlength="80"></label><button class="primary full" type="submit">添加到本次</button></form>`);break;
     case 'studio-upgrade':if(canLeaveAction()&&commit(s=>upgradeStudio(s.draft)))render();break;
     case 'studio-restore':if(state.draft){toast('先处理当前训练，不会覆盖。');break;}if(commit(s=>{s.draft=s.parkedStudioDraft;delete s.parkedStudioDraft;}))render();break;
     case 'close':$('#sheet').close();break;

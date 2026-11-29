@@ -30,8 +30,7 @@ dialog{border:0;border-radius:21px;background:#fff;color:var(--text);width:min(6
 /* 训练进行中：聚焦单卡 + 组间休息倒计时 */
 .plan.running{overflow:visible}
 .run-top{background:var(--dark);color:#fff;padding:20px 24px 18px}
-.run-top-head{display:flex;align-items:center;gap:14px}
-.run-top-head .overline{color:#b5c1c8}
+.run-top-head{justify-content:flex-end;display:flex;align-items:center;gap:14px}
 .run-elapsed{margin-left:auto;font-size:14px;color:#dbe3e8;font-variant-numeric:tabular-nums}
 .run-exit{margin-left:auto;border:1px solid #60717a;border-radius:10px;padding:10px 12px;min-height:44px;background:#35454f;color:#edf1f3;font-size:13px;white-space:nowrap}
 .run-clocks{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
@@ -54,15 +53,13 @@ dialog{border:0;border-radius:21px;background:#fff;color:var(--text);width:min(6
 .run-cat{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.7}
 .run-why{margin:12px 0}
 .run-why summary{font-size:13px;color:var(--accent);cursor:pointer}
-.run-card #set-form{margin-top:18px}
+.run-card #set-form{margin-top:14px}
 .run-actions{display:grid;grid-template-columns:1fr .65fr 1fr;gap:10px;padding:0 26px 20px;margin:0}
 .run-actions .secondary{min-width:0;min-height:44px;padding:11px 6px;font-size:13px;white-space:nowrap}
 .run-actions .icon{width:15px}
 .run-finish{padding:20px 26px;background:#f3f7f7;border-top:1px solid #e0e9e8;display:grid;gap:14px}
-.run-finish h3{font-size:14px;color:#506865}
 .run-save-group{display:grid;gap:12px}
 .run-save-group .text-button{justify-self:center;min-height:44px}
-.run-time-note{padding:12px 26px;font-size:11px;line-height:1.7;color:var(--muted);border-top:1px solid var(--line)}
 .running button:disabled{opacity:.45;cursor:default}
 .run-done{text-align:center;padding:40px 26px}
 .run-done .activity-icon{width:52px;height:52px;margin:0 auto 16px;border-radius:50%}
@@ -159,3 +156,6 @@ input[type=radio]{width:17px;height:17px;accent-color:var(--accent);margin:0;fle
 .clip-picker:focus-within{outline:2px solid var(--accent)}
 #clip-detail{display:grid;gap:12px}
 #clip-video{width:100%;max-height:42dvh;border-radius:12px;background:var(--ink)}
+
+.set-history:not(:empty){margin-top:8px}
+.set-reference>summary{min-height:44px;padding:12px 0;font-size:12px;color:var(--muted);cursor:pointer}

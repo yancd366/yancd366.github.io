@@ -14,8 +14,8 @@ export const activityName=i=>i.activitySnapshot?.name||activities.find(a=>a.id==
 export function recordedSetsHTML(item){
   return (item.actualSetDetails||[]).map((x,n)=>`<div class="set-line"><span>第 ${n+1} 组</span><strong>${esc(setsText([x]))}</strong><span>${x.loadKg!=null?esc(LOAD_BASES[x.loadBasis]||'重量口径未注明'):''}${x.feeling?` · ${esc(FEELINGS[x.feeling]||'')}`:''}</span></div>`).join('');
 }
-export const setFeelingHTML=(formId='')=>`<label>本组感觉（可选）<select name="feeling" ${formId?`form="${esc(formId)}"`:''}><option value="">暂不填写</option>${Object.entries(FEELINGS).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label>`;
-export function exerciseLogForm(item,state,{formId='set-form',deferControls=false}={}){
+export const setFeelingHTML=(formId='')=>`<label>感受（可选）<select name="feeling" ${formId?`form="${esc(formId)}"`:''}><option value="">暂不填写</option>${Object.entries(FEELINGS).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label>`;
+export function exerciseLogForm(item,state,{formId='set-form',deferControls=false,showHistory=true}={}){
   const a=activities.find(a=>a.id===item.activityId)||{...item.activitySnapshot,id:item.activityId||item.id,equipment:item.activitySnapshot?.equipment||[]};
   // Pre-fill from the last recorded set (and planned reps) so you only change what differs; never auto-increases.
   const prev=lastLoad(a,state);
@@ -23,23 +23,32 @@ export function exerciseLogForm(item,state,{formId='set-form',deferControls=fals
   const repsPrefill=prev?.reps??Number(String(item.prescription?.reps||'').match(/\d+/)?.[0])??'';
   // 只有负重动作(哑铃/杠铃/器械等)才显示公斤数与重量口径;活动度、自重、心肺动作不问重量。
   const weightRow=isLoaded(a)||!item.activityId?`<div class="field-row"><label>本组重量（kg，可选）<input name="loadKg" type="number" min="0" max="500" step="0.1" inputmode="decimal" placeholder="填实际使用的" value="${prev?.loadKg??''}"></label><label>重量口径<select name="loadBasis">${Object.entries(LOAD_BASES).map(([v,l])=>`<option value="${v}" ${v===basis?'selected':''}>${l}</option>`).join('')}</select></label></div>`:'';
-  const guidance=a?.category==='strength'?weightReference(a,state).text:'只记录实际做过的次数或秒数，也可以只记感受。';
-  return `<p class="small muted">${esc(guidance)}</p><div class="set-history">${recordedSetsHTML(item)||'<p class="small muted">本次还没有记录组次。</p>'}</div><form id="${esc(formId)}" data-set-form data-item="${item.id}">${weightRow}<div class="field-row"><label>本组次数（可选）<input name="reps" type="number" min="1" max="1000" inputmode="numeric" value="${repsPrefill||''}"></label><label>保持秒数（可选）<input name="seconds" type="number" min="1" max="7200" inputmode="numeric"></label></div>${deferControls?'':`${setFeelingHTML()}<button class="primary full" type="submit">保存本组 ${icon('check')}</button><button class="text-button" type="reset">撤销本组输入</button>`}</form>${deferControls?'':'<p class="helper left">预填值仅供修改，保存才算实际完成。</p>'}`;
+  const controls=deferControls?'':`${setFeelingHTML()}<button class="primary full" type="submit">保存本组 ${icon('check')}</button><button class="text-button" type="reset">重置输入</button>`;
+  const sets=showHistory?recordedSetsHTML(item):'';
+  const previous=prev&&a.category==='strength'?`<details class="set-reference"><summary>上次记录</summary><p class="small muted">${esc(weightReference(a,state).text)}</p></details>`:'';
+  return `<form id="${esc(formId)}" data-set-form data-item="${item.id}">
+    ${weightRow}
+    <div class="field-row">
+      <label>次数（可选）<input name="reps" type="number" min="1" max="1000" inputmode="numeric" value="${repsPrefill||''}"></label>
+      <label>秒数（可选）<input name="seconds" type="number" min="1" max="7200" inputmode="numeric"></label>
+    </div>
+    ${controls}
+  </form>${sets?`<div class="set-history">${sets}</div>`:''}${previous}`;
 }
 // 计时/保持型动作的进行中卡:大按钮起「准备倒数 → 计时」,到点提示;手动记录折进备选。
 export function timedCard(item,state){
-  const a=activities.find(a=>a.id===item.activityId);
   const t=timeTarget(item);
   const rounds=item.prescription?.sets||1;
   const done=(item.actualSetDetails||[]).length;
   const roundText=rounds>1?`第 ${Math.min(done+1,rounds)} / ${rounds} 回合`:'';
-  const targetText=t?(t.countdown?`保持 ${t.min} 秒`:`${t.min}–${t.max} 秒`):'自己计时，停止时记录用时';
-  const restText=item.prescription?.restSeconds?` · 回合间休息 ${item.prescription.restSeconds} 秒`:'';
-  return `<div class="timed-card"><p class="timed-target">${esc(targetText)}${roundText?` · ${roundText}`:''}${restText}</p>`
-    +`<div class="set-history">${recordedSetsHTML(item)||'<p class="small muted">还没有计时记录。</p>'}</div>`
+  const targetText=t?(t.countdown?`保持 ${t.min} 秒`:`${t.min}–${t.max} 秒`):'';
+  const restText=item.prescription?.restSeconds?`休息 ${item.prescription.restSeconds} 秒`:'';
+  const target=[targetText,roundText,restText].filter(Boolean).join(' · ');
+  const sets=recordedSetsHTML(item);
+  return `<div class="timed-card">${target?`<p class="timed-target">${esc(target)}</p>`:''}`
     +`<button class="primary full timed-start" data-timer="${item.id}">${icon('play')} ${done>=rounds&&rounds>1?'再来一回合':'开始计时'}</button>`
-    +`<details class="timed-manual"><summary>改用手动记录</summary>${exerciseLogForm(item,state)}</details>`
-    +`<p class="helper left">到点会有提示（可静音）；保持中如有疼痛立即停止。</p></div>`;
+    +`<details class="timed-manual"><summary>手动记录</summary>${exerciseLogForm(item,state,{showHistory:false})}</details>`
+    +`${sets?`<div class="set-history">${sets}</div>`:''}</div>`;
 }
 export function sessionEditForm(s){
   return `<form id="session-form" data-id="${s.id}"><div class="field-row"><label>实际分钟<input name="actualMinutes" type="number" min="1" max="1440" value="${s.actualMinutes??''}"></label><label>费力程度<input name="effort" type="number" min="1" max="10" value="${s.effort??''}"></label></div>${s.items.map(i=>`<details class="edit-record-item log-edit-card"><summary>${esc(activityName(i))} · ${i.status==='completed'?'已完成':'已跳过'}</summary><div class="log-edit-body">${recordedSetsHTML(i)}<label>修改组次<input name="sets_${i.id}" value="${esc(setsText(i.actualSetDetails||[]))}" placeholder="如 20kg×10、20kg×8"></label><label>这个动作的感受<textarea name="note_${i.id}" maxlength="2000">${esc(i.feedback||'')}</textarea></label>${i.sourceText?`<p class="small muted">来源原文：${esc(i.sourceText)}</p>`:''}</div></details>`).join('')}<label>整次感受<textarea name="feedback" maxlength="4000">${esc(s.feedback||'')}</textarea></label><button class="primary" type="submit">保存修改</button></form>`;
