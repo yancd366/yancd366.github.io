@@ -4,7 +4,7 @@ import {SHARE_USES,primaryShareUse,isActionImage} from './knowledge-presentation
 import {sourceLabel} from './knowledge-notebook.js';
 import {sourceExtractionState,sourceExtractionSnapshot} from './source-extractions.js';
 import {TRAINING_GOALS,goalIds,suggestTrainingFeatures} from './training-features.js';
-import {esc} from './ui.js';
+import {esc,choiceGroup} from './ui.js';
 
 const stamp=ms=>`${Math.floor(ms/60000)}:${String(Math.floor(ms/1000)%60).padStart(2,'0')}`;
 const timeRange=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)?`${stamp(a)}–${stamp(b)}`:'';
@@ -81,7 +81,7 @@ export function shareMetadataHTML(knowledge,capture,features,choice=primaryShare
   if(features.duration)values.push(`${features.duration.value} 秒`);
   const details=compact?`<details class="share-feature-panel"><summary>训练标签与条件 <small>${esc(values.join(' · ')||'待补充')}</small></summary>${featureFieldsHTML(features)}</details>`:featureFieldsHTML(features);
   return `<fieldset class="share-metadata"><legend>收藏分类与训练特征</legend>
-    <label>主分类<select name="primaryShareUse">${Object.entries(SHARE_USES).map(([v,label])=>`<option value="${v}" ${choice===v?'selected':''}>${label}</option>`).join('')}</select></label>
+    ${choiceGroup('primaryShareUse','主分类',SHARE_USES,choice)}
     ${details}<label class="checkbox-line"><input type="checkbox" name="sharePlanning" ${knowledge.useInPlanning?'checked':''}>允许训练安排参考这条收藏</label>
   </fieldset>`;
 }

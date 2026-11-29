@@ -45,7 +45,7 @@ export function selectFreeActivity(plan,id,profile,assessments=[],now=new Date()
   const a=activityById(id);if(!a||a.archived||plan.studioVersion!==1&&!manualEligible(a,plan.request,profile))throw new Error('这个动作不符合本次器械、场地、状态或难度条件。');
   let item=plan.items.find(i=>i.activityId===id);
   if(!item){item={id:uid(),activityId:id,activitySnapshot:structuredClone(a),role:a.phase||'main',manual:true,plannedMinutes:a.minutes,status:'pending',actualMinutes:null,actualSets:null,actualReps:null,actualLoadKg:null,actualSetDetails:null,prescription:null,feedback:''};plan.items.push(item);plan.plannedMinutes+=a.minutes;}
-  plan.cursor=plan.items.indexOf(item);plan.startedAt ||= now.toISOString();return item;
+  plan.cursor=plan.items.indexOf(item);plan.startedAt ||= now.toISOString();plan.freeConfig.search='';return item;
 }
 export function removeFreeSet(plan,itemId,index){
   if(!isFreeWorkout(plan))throw new Error('不是自由训练。');

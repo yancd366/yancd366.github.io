@@ -17,7 +17,7 @@ export function syncPanelHTML(meta,status,{session=false,preview=null}={}){
   const enabled=Boolean(meta?.enabled),groups=new Map();for(const c of meta?.conflicts||[]){if(!groups.has(c.key))groups.set(c.key,[]);groups.get(c.key).push(c);}
   const remaining=[...groups.values()].filter(g=>g.some(c=>!meta.choices?.[c.id])).length;
   let content=`<div class="section-heading"><h2>自动同步</h2><span class="account-label sync-state-${esc(status?.mode||'off')}" data-sync-status>${esc(syncStatusText(status))}</span></div><p class="small muted">App 打开且联网时同步已保存资料与配图；当前训练草稿、计时器和设备密钥留在本机。</p>`;
-  if(session)content+=`<div class="account-buttons">${enabled?'<button class="secondary" data-sync-action="now">现在同步</button><button class="text-button" data-sync-action="pause">暂停自动同步</button>':`<button class="primary" data-sync-action="prepare">${meta?.initialized?'继续同步':'开启自动同步'}</button>`}</div>`;
+  if(session)content+=`<div class="account-buttons">${enabled?'<button class="secondary" data-sync-action="now">现在同步</button><button class="secondary" data-sync-action="pause">暂停自动同步</button>':`<button class="primary" data-sync-action="prepare">${meta?.initialized?'继续同步':'开启自动同步'}</button>`}</div>`;
   else content+='<p class="small muted">先登录当前账号，已保存在本机的资料仍可使用。</p>';
   if(session&&meta?.localMissing)content+='<p class="account-note">本机缓存缺失，已暂停发送删除；云端资料与待传队列仍保留。</p><button class="secondary" data-sync-action="prepare-recovery">核对并恢复本机缓存</button>';
   if(meta?.lastCompleteAt)content+=`<p class="small muted">上次完整同步：${esc(new Date(meta.lastCompleteAt).toLocaleString('zh-CN'))}</p>`;

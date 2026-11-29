@@ -1,4 +1,4 @@
-import { activities, relations, seedNotes, seedKnowledge, goals, bodyRegions, regionLabel } from './catalog.js';
+import { activities, relations, seedNotes, seedKnowledge, goals, places, bodyRegions, regionLabel } from './catalog.js';
 import { safetyContext, safetyBlock, canonicalMovement, eligibleRisk, activityAllowedByPain, painConstraintMessage, movementIntent } from './safety.js';
 import { activeAssessments } from './abilities.js';
 import { useForPhase, useLabel } from './activity-uses.js';
@@ -169,13 +169,14 @@ export function applyReplacement(plan,itemId,activity){
   const covered=new Set(plan.items.flatMap(x=>x.activitySnapshot.primaryRegions));
   if(plan.regionCoverage)plan.regionCoverage.forEach(x=>x.status=covered.has(x.id)?'included':'time_limited');
 }
-export function finishSession(plan, { actualMinutes, feedback, effort, itemFeedback = {} }, now = new Date()) {
+export function finishSession(plan, { actualMinutes, actualPlace, feedback, effort, itemFeedback = {} }, now = new Date()) {
   if (!plan.items.some(i => i.status === 'completed')) throw new Error('请至少确认一个实际完成的动作；未完成的计划不会记成训练。');
   const minutes = actualMinutes === '' || actualMinutes == null ? null : Number(actualMinutes);
   if (minutes != null && (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440)) throw new Error('实际时长请填写 1～1440 分钟，或留空。');
   const rpe = effort === '' || effort == null ? null : Number(effort);
   if (rpe != null && (!Number.isInteger(rpe) || rpe < 1 || rpe > 10)) throw new Error('费力程度应为 1～10，或留空。');
-  return { id: plan.id, planSnapshot: structuredClone(plan), startedAt: plan.startedAt, endedAt: now.toISOString(), actualMinutes: minutes, effort: rpe, feedback: String(feedback || '').trim(), source: 'user_confirmed', items: plan.items.map(i => ({ ...i, status: i.status === 'pending' ? 'skipped' : i.status, feedback: String(itemFeedback[i.id] || '').trim() })) };
+  if(actualPlace&&!Object.hasOwn(places,actualPlace))throw new Error('请选择有效场地。');
+  return { id: plan.id, planSnapshot: structuredClone(plan), ...(actualPlace!==undefined?{actualPlace:actualPlace||null}:{}), startedAt: plan.startedAt, endedAt: now.toISOString(), actualMinutes: minutes, effort: rpe, feedback: String(feedback || '').trim(), source: 'user_confirmed', items: plan.items.map(i => ({ ...i, status: i.status === 'pending' ? 'skipped' : i.status, feedback: String(itemFeedback[i.id] || '').trim() })) };
 }
 export function updateNote(state, activityId, text, now = new Date()) {
   const existing = state.notes.find(n => n.activityId === activityId);

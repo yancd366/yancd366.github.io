@@ -20,7 +20,7 @@ export function studioRecordBlock(plan,item,profile,assessments=[]){
  const c=studioCaution(plan,item,profile,assessments);return c?.safety&&item.studioSafetyAck!==c.key?'请先确认：这里只补记已经完成的事实，不是继续开练。':null;
 }
 export function acknowledgeStudioItem(plan,itemId,profile,assessments=[]){const i=plan.items.find(i=>i.id===itemId);if(!i)throw Error('找不到动作。');const c=studioCaution(plan,i,profile,assessments);if(c?.safety)i.studioSafetyAck=c.key;}
-export function openStudioItem(plan,itemId){const i=plan.items.find(i=>i.id===itemId);if(!i)throw Error('找不到动作。');plan.cursor=plan.items.indexOf(i);plan.studioOpenId=i.id;return i;}
+export function openStudioItem(plan,itemId){const i=plan.items.find(i=>i.id===itemId);if(!i)throw Error('找不到动作。');plan.cursor=plan.items.indexOf(i);plan.studioOpenId=i.id;plan.freeConfig.search='';return i;}
 export function pickStudioActivity(plan,id,profile,assessments=[],now=new Date()){
  const i=selectFreeActivity(plan,id,profile,assessments,now);plan.studioOpenId=i.id;return i;
 }
@@ -29,7 +29,7 @@ export function addStudioCustom(plan,name,now=new Date()){
  const id=uid(),item={id,activityId:null,customName:name,activitySnapshot:{id,name,equipment:[],body:[],category:'unknown'},role:'main',manual:true,plannedMinutes:0,status:'pending',actualSetDetails:null,actualSets:null,actualReps:null,actualLoadKg:null,actualMinutes:null,feedback:''};plan.items.push(item);plan.startedAt||=now.toISOString();return openStudioItem(plan,id);
 }
 export function markStudioDone(plan,itemId,now=new Date()){
- const i=plan.items.find(i=>i.id===itemId);if(!i?.actualSetDetails?.length)throw Error('先保存实际组次或感受，再确认这个动作练完。');i.studioDoneAt=now.toISOString();if(plan.studioOpenId===i.id)plan.studioOpenId=null;
+ const i=plan.items.find(i=>i.id===itemId);if(!i?.actualSetDetails?.length)throw Error('先保存实际组次或感受，再确认这个动作练完。');i.studioDoneAt=now.toISOString();plan.freeConfig.search='';if(plan.studioOpenId===i.id)plan.studioOpenId=null;
 }
 export function studioSetMetadata(plan,item){
  const group=plan.studioGroups?.find(g=>g.itemIds.includes(item.id));
@@ -48,7 +48,7 @@ export function ungroupStudio(plan,id){plan.studioGroups=(plan.studioGroups||[])
 export function repeatSession(state,id,now=new Date()){
  if(state.draft)throw Error('已有训练草稿，请先保存或退出，不会覆盖。');const s=state.sessions.find(s=>s.id===id);if(!s)throw Error('找不到这次记录。');
  const old=s.items.filter(i=>i.status==='completed');if(!old.length)throw Error('这次没有可复用的动作。');
- const place=s.planSnapshot?.request?.place||'home',p=createStudio({place,readiness:'normal',userText:''},state.profile,state.assessments,now),map=new Map();
+ const place=s.actualPlace||s.planSnapshot?.request?.place||'home',p=createStudio({place,readiness:'normal',userText:''},state.profile,state.assessments,now),map=new Map();
  p.repeatedFromSessionId=id;p.repeatedFromDate=s.endedAt;
  p.items=old.map(i=>{const a=activityById(i.activityId),nextId=uid();map.set(i.id,nextId);return {id:nextId,activityId:a?.id||null,customName:!a?(i.activitySnapshot?.name||i.customName||'未命名动作'):null,activitySnapshot:a?structuredClone(a):{id:nextId,name:i.activitySnapshot?.name||i.customName||'未命名动作',equipment:[],category:'unknown',body:[]},role:i.role||'main',manual:true,plannedMinutes:a?.minutes||i.plannedMinutes||3,status:'pending',actualMinutes:null,actualSets:null,actualReps:null,actualLoadKg:null,actualSetDetails:null,prescription:null,feedback:'',previousSetDetails:structuredClone(i.actualSetDetails||[])};});
  p.studioGroups=(s.planSnapshot?.studioGroups||[]).flatMap(g=>{const itemIds=g.itemIds.map(id=>map.get(id)).filter(Boolean);return itemIds.length>1?[{id:uid(),name:g.name,itemIds}]:[];});

@@ -1,5 +1,5 @@
 import { initialState,safeURL } from './domain.js';
-import { publicActivities,goals,equipmentLabels } from './catalog.js';
+import { publicActivities,goals,places,equipmentLabels } from './catalog.js';
 import { validateSets } from './training.js';
 import { normalizeAssessment } from './abilities.js';
 import {mediaIdOK} from './activity-media.js';
@@ -57,6 +57,7 @@ export function normalizeStore(data){
   for(const session of s.sessions){
     if(!Number.isFinite(Date.parse(session.endedAt)))throw new Error('训练日期无效。');
     if(session.actualMinutes!=null&&(!Number.isFinite(session.actualMinutes)||session.actualMinutes<=0||session.actualMinutes>1440))throw new Error('训练时长无效。');
+    if(session.actualPlace!=null&&!Object.hasOwn(places,session.actualPlace))throw new Error('训练场地无效。');
     array(session.items,'训练项目').forEach(checkItem);
   }
   for(const n of s.notes){if(!known.has(n.activityId)||typeof n.text!=='string')throw new Error('心得格式无效。');n.history=n.history||[];array(n.history,'心得历史');}

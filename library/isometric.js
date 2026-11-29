@@ -27,7 +27,7 @@ export const activities = [
     cues: ['时间短、张力高，与普通平板“长时间坚持”不同。', '全身同时收紧：拳头、前臂、腹部、臀部、大腿。', '保持短促而稳定的呼吸。'],
     mistakes: ['为了延长时间而放松张力。', '憋气导致头晕。'],
     breathing: '用短促有力的呼气维持腹压，不要完全屏气。', dose: '3～5 组 × 10～20 秒，组间休息 45～60 秒。' }),
-  entry('iso-side-plank', '侧平板支撑', 'strength', ['腹内外斜肌','腰方肌','臀中肌'], 4, { ...iso, ...S(['core'],['shoulders','hips_legs']), equipment: ['mat'], familyId: 'lateral-trunk', aliases: ['Side Plank','侧桥','侧撑'], sourceId: 'isoAceSidePlank',
+  entry('iso-side-plank', '侧平板支撑', 'strength', ['腹内外斜肌','腰方肌','臀中肌'], 4, { ...iso, ...S(['core'],['shoulders','hips_legs']), equipment: ['mat'], familyId: 'lateral-trunk', aliases: ['Side Plank','侧桥','侧撑','侧支撑'], sourceId: 'isoAceSidePlank',
     description: '单侧前臂支撑身体侧卧离地，训练侧腹抗侧屈与髋外侧稳定。',
     setup: ['侧卧，下方肘部在肩正下方，前臂垂直于身体。', '双腿伸直上下叠放；初学可屈膝，以膝盖作为支点。', '上方手叉腰或贴在身体侧面。'],
     steps: ['下方前臂压地，抬起髋部，使头、肩、髋、脚（或膝）成一直线。', '保持规定时间，身体不前倾也不后仰。', '缓慢放下髋部，换另一侧。'],
