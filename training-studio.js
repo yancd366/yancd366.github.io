@@ -4,6 +4,9 @@ import {uid,manualEligible} from './domain.js';
 import {safetyBlock,safetyContext,activityAllowedByPain} from './safety.js';
 import {abilityBlock} from './abilities.js';
 import {createFreeWorkout,selectFreeActivity} from './free-training.js';
+import {SET_GROUP_KINDS} from './training.js';
+
+const singleSeriesKinds=['ascending','descending'];
 export function createStudio(config,profile,assessments=[],now=new Date()){
  const p=createFreeWorkout({...config,studio:true},profile,assessments,now);return upgradeStudio(p);
 }
@@ -31,19 +34,72 @@ export function addStudioCustom(plan,name,now=new Date()){
 export function markStudioDone(plan,itemId,now=new Date()){
  const i=plan.items.find(i=>i.id===itemId);if(!i?.actualSetDetails?.length)throw Error('先保存实际组次或感受，再确认这个动作练完。');i.studioDoneAt=now.toISOString();plan.freeConfig.search='';if(plan.studioOpenId===i.id)plan.studioOpenId=null;
 }
+export function studioGroupFor(plan,item){
+ return plan.studioGroups?.find(group=>group.itemIds.includes(item.id));
+}
+export function studioGroupRounds(plan,group){
+ const perItem=group.itemIds.map(id=>new Set((plan.items.find(item=>item.id===id)?.actualSetDetails||[])
+  .filter(set=>set.studioGroupId===group.id).map(set=>set.studioRound)));
+ const opened=[...new Set(perItem.flatMap(rounds=>[...rounds]))];
+ return {complete:opened.filter(round=>perItem.every(rounds=>rounds.has(round))).length,opened:opened.length};
+}
+export function setStudioSeries(plan,itemId,kind){
+ const item=plan.items.find(candidate=>candidate.id===itemId);
+ if(!item||plan.studioVersion!==1)throw Error('找不到当前动作。');
+ if(!kind){delete item.studioSeries;return;}
+ if(!singleSeriesKinds.includes(kind)||studioGroupFor(plan,item))throw Error('请先拆开已有超级组。');
+ if(item.studioSeries?.kind!==kind)item.studioSeries={id:uid(),kind,round:1};
+}
+export function studioSeriesSteps(item){
+ const series=item.studioSeries;
+ return series?(item.actualSetDetails||[]).filter(set=>set.studioGroupId===series.id&&set.studioRound===series.round):[];
+}
+export function finishStudioSeriesRound(plan,itemId){
+ const item=plan.items.find(candidate=>candidate.id===itemId);
+ if(!item?.studioSeries||studioSeriesSteps(item).length<2)throw Error('保存至少两段后再完成本轮。');
+ item.studioSeries.round+=1;
+}
 export function studioSetMetadata(plan,item){
- const group=plan.studioGroups?.find(g=>g.itemIds.includes(item.id));
- return {...(item.studioPhaseConfirmed?{phase:item.role}:{}),...(group?{studioGroupId:group.id,studioRound:(item.actualSetDetails?.length||0)+1}:{})};
+ const phase=item.studioPhaseConfirmed?{phase:item.role}:{};
+ const group=studioGroupFor(plan,item);
+ if(group){
+  const used=new Set((item.actualSetDetails||[]).filter(set=>set.studioGroupId===group.id).map(set=>set.studioRound));
+  let round=1;
+  while(used.has(round))round++;
+  return {...phase,studioGroupId:group.id,studioRound:round,studioGroupKind:'superset'};
+ }
+ const series=item.studioSeries;
+ return series?{...phase,studioGroupId:series.id,studioRound:series.round,studioGroupKind:series.kind}:phase;
 }
 export function toggleStudioSelection(plan,id,on){if(!activityById(id))throw Error('找不到动作。');const ids=new Set(plan.studioSelected||[]);on?ids.add(id):ids.delete(id);if(ids.size>10)throw Error('一次最多多选10个动作。');plan.studioSelected=[...ids];}
+function createSuperset(plan,items){
+ if(items.some(item=>studioGroupFor(plan,item)||item.studioSeries))throw Error('参加组合的动作已有组型，请先取消该组型。');
+ if(plan.studioGroups.length>=100)throw Error('本次训练最多添加100个组合。');
+ plan.studioGroups.push({id:uid(),name:SET_GROUP_KINDS.superset,itemIds:items.map(item=>item.id)});
+}
+export function addStudioSuperset(plan,itemId,activityIds,profile,assessments=[]){
+ const current=plan.items.find(item=>item.id===itemId);
+ if(!current||plan.studioVersion!==1)throw Error('找不到当前动作。');
+ const ids=[...new Set(activityIds)].filter(id=>id!==current.activityId);
+ if(!ids.length||ids.length>9)throw Error('请选择 1～9 个搭配动作。');
+ const items=ids.map(id=>pickStudioActivity(plan,id,profile,assessments));
+ createSuperset(plan,[current,...items]);
+ openStudioItem(plan,current.id);
+}
 export function addStudioSelection(plan,profile,assessments=[],grouped=false,now=new Date()){
  const ids=plan.studioSelected||[];if(!ids.length||grouped&&ids.length<2)throw Error(grouped?'至少选择两个动作组成一组。':'请先选择动作。');
  const items=ids.map(id=>pickStudioActivity(plan,id,profile,assessments,now));
- if(grouped){if(items.some(i=>plan.studioGroups.some(g=>g.itemIds.includes(i.id))))throw Error('部分动作已在另一组合中，请先拆开再重新分组。');plan.studioGroups.push({id:uid(),name:`组合 ${plan.studioGroups.length+1}`,itemIds:items.map(i=>i.id)});}
+ if(grouped)createSuperset(plan,items);
  plan.studioSelected=[];openStudioItem(plan,items[0].id);return items;
 }
 export function nextStudioGroupItem(plan,itemId){const g=plan.studioGroups?.find(g=>g.itemIds.includes(itemId));if(!g)return;openStudioItem(plan,g.itemIds[(g.itemIds.indexOf(itemId)+1)%g.itemIds.length]);}
-export function finishStudioGroup(plan,id,now=new Date()){const g=plan.studioGroups?.find(g=>g.id===id);if(!g)throw Error('找不到组合。');if(g.itemIds.some(id=>!plan.items.find(i=>i.id===id)?.actualSetDetails?.length))throw Error('组合里还有动作没记录，不能把它们一起当作练完。');for(const id of g.itemIds)markStudioDone(plan,id,now);}
+export function finishStudioGroup(plan,id,now=new Date()){
+ const group=plan.studioGroups?.find(group=>group.id===id);
+ if(!group)throw Error('找不到组合。');
+ const {complete,opened}=studioGroupRounds(plan,group);
+ if(!complete||complete!==opened)throw Error('请先记录本轮的每个动作。');
+ for(const itemId of group.itemIds)markStudioDone(plan,itemId,now);
+}
 export function ungroupStudio(plan,id){plan.studioGroups=(plan.studioGroups||[]).filter(g=>g.id!==id);}
 export function repeatSession(state,id,now=new Date()){
  if(state.draft)throw Error('已有训练草稿，请先保存或退出，不会覆盖。');const s=state.sessions.find(s=>s.id===id);if(!s)throw Error('找不到这次记录。');
@@ -59,7 +115,11 @@ export function validateStudioShape(plan){
  const ids=new Set(plan.items.map(i=>i.id)),members=new Set(),groups=new Set();
  if(!Array.isArray(plan.studioGroups)||plan.studioGroups.length>100||!Array.isArray(plan.studioSelected)||plan.studioSelected.length>10||plan.studioSelected.some(id=>typeof id!=='string')||new Set(plan.studioSelected).size!==plan.studioSelected.length)throw Error('训练多选或组合格式无效。');
  for(const g of plan.studioGroups){if(typeof g.id!=='string'||groups.has(g.id)||typeof g.name!=='string'||g.name.length>80||!Array.isArray(g.itemIds)||g.itemIds.length<2||g.itemIds.length>10||new Set(g.itemIds).size!==g.itemIds.length||g.itemIds.some(id=>!ids.has(id)||members.has(id)))throw Error('训练组合引用无效。');groups.add(g.id);g.itemIds.forEach(id=>members.add(id));}
- for(const i of plan.items)if(i.studioDoneAt!=null&&!Number.isFinite(Date.parse(i.studioDoneAt)))throw Error('动作完成日期无效。');
+ for(const i of plan.items){
+  if(i.studioDoneAt!=null&&!Number.isFinite(Date.parse(i.studioDoneAt)))throw Error('动作完成日期无效。');
+  const series=i.studioSeries;
+  if(series!=null&&(!/^[-_a-zA-Z0-9:.]{1,150}$/.test(series.id||'')||!singleSeriesKinds.includes(series.kind)||!Number.isInteger(series.round)||series.round<1||series.round>30||members.has(i.id)))throw Error('组型状态无效。');
+ }
 }
 // Keep new recorder drafts out of the legacy draft slot: old versions assume every free item has a catalogue ID.
 export function studioDataForStorage(state){

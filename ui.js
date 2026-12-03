@@ -4,6 +4,7 @@ const paths = {
   today:'M3 12h4l3-8 4 16 3-8h4', records:'M8 3H5v18h14V3h-3M9 3h6v4H9zM8 12h8M8 16h5',
   library:'M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v6H4zM14 15h6v6h-6z', knowledge:'M12 5C8 2 4 3 2 4v15c4-2 7-1 10 1 3-2 6-3 10-1V4c-2-1-6-2-10 1v15',
   body:'M12 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6M5 21v-3a7 7 0 0 1 14 0v3', arrow:'M5 12h14m-5-5 5 5-5 5',
+  refresh:'M20 7v5h-5M4 17v-5h5M5 9a7 7 0 0 1 12-3l3 3M19 15a7 7 0 0 1-12 3l-3-3',
   chevron:'m9 5 7 7-7 7', plus:'M12 5v14M5 12h14', close:'m6 6 12 12M18 6 6 18', check:'m5 12 4 4L19 6',
   clock:'M12 8v5l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0', home:'m3 10 9-7 9 7v11h-7v-7h-4v7H3z',
   office:'M4 21V3h11v18M15 10h5v11M8 7h3M8 11h3M8 15h3M2 21h20', gym:'M7 8v8m10-8v8M7 12h10M3 9v6h4V9H3m14 0h4v6h-4',

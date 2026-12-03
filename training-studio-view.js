@@ -1,22 +1,53 @@
 import{esc,icon}from'./ui.js';
 import{freeCandidates}from'./free-training.js';
-import{studioCaution,studioRecordBlock}from'./training-studio.js';
+import{studioCaution,studioRecordBlock,studioGroupFor,studioGroupRounds,studioSeriesSteps}from'./training-studio.js';
 import{FREE_SORTS}from'./activity-history.js';
 import{exerciseLogForm,timedCard,recordedSetsHTML,activityName}from'./experience.js';
-import{setsText}from'./training.js';
+import{setsText,SET_GROUP_KINDS}from'./training.js';
 export function studioCandidatesHTML(state){
   const plan=state.draft,rows=freeCandidates(state),selected=new Set(plan.studioSelected||[]);
   const name=String(plan.freeConfig.search||'').trim();
   const add=`<button type="button" class="${rows.length?'secondary':'primary full'}" data-action="studio-custom">${icon('plus')} ${name&&!rows.length?`新建「${esc(name)}」`:'新建动作'}</button>`;
   if(!rows.length)return `<div class="studio-empty">${add}</div>`;
-  return `${selected.size?`<div class="studio-pickbar"><span>已选 ${selected.size} 项</span><button class="secondary" data-studio-add="queue">加入队列</button><button class="secondary" data-studio-add="group">组成一组练</button></div>`:''}
+  return `${selected.size?`<div class="studio-pickbar"><span>已选 ${selected.size} 项</span><button class="secondary" data-studio-add="queue">加入队列</button><button class="secondary" data-studio-add="group">组成超级组</button></div>`:''}
     <div class="studio-candidate-list">${rows.slice(0,16).map(({activity,history})=>`<article class="studio-candidate"><label><input type="checkbox" data-studio-pick="${esc(activity.id)}" ${selected.has(activity.id)?'checked':''} aria-label="多选${esc(activity.name)}"><span><strong>${esc(activity.name)}</strong><small>${esc(activity.body.join('、'))} · 近28天 ${history?.sessions28||0}次</small></span></label><button class="secondary" data-free-select="${esc(activity.id)}">${plan.items.some(item=>item.activityId===activity.id)?'打开':'记录'}</button></article>`).join('')}</div>
     <div class="studio-picker-foot">${rows.length>16?`<small class="muted">显示 16 / ${rows.length} 项</small>`:''}${add}</div>`;
 }
+export function studioSupersetForm(state,item){
+ const rows=freeCandidates(state,{...state.draft.freeConfig,search:''}).filter(({activity})=>activity.id!==item.activityId);
+ return `<form id="studio-superset-form" data-item="${esc(item.id)}">
+  <p class="small muted">${esc(activityName(item))} · 选择搭配动作</p>
+  <label>搜索动作<input type="search" id="studio-superset-search" placeholder="动作名或部位"></label>
+  <div class="studio-superset-options">${rows.map(({activity})=>`<label class="checkbox-line" data-superset-option="${esc([activity.name,...activity.aliases,...activity.body].join(' ').toLowerCase())}"><input type="checkbox" name="paired" value="${esc(activity.id)}">${esc(activity.name)}</label>`).join('')}</div>
+  <button class="primary full" type="submit">组成超级组</button>
+ </form>`;
+}
+function studioGroupControls(plan,item){
+ const group=studioGroupFor(plan,item),series=item.studioSeries;
+ if(group){
+  const {complete}=studioGroupRounds(plan,group);
+  return `<div class="studio-group-inline"><span>超级组 · 已完成 ${complete} 轮</span><button type="button" class="secondary" data-studio-next="${esc(item.id)}">下一动作</button></div>`;
+ }
+ const choice=series?SET_GROUP_KINDS[series.kind]:'普通组';
+ const stages=studioSeriesSteps(item).length;
+ return `<details class="studio-group-mode">
+  <summary>组型 <span>${choice}${series?` · 第 ${series.round} 轮，第 ${stages+1} 段`:''}</span></summary>
+  <div class="studio-group-controls">
+   <button type="button" class="secondary" data-studio-series="${esc(item.id)}" data-kind="">普通组</button>
+   <button type="button" class="secondary" data-studio-series="${esc(item.id)}" data-kind="ascending">递增组</button>
+   <button type="button" class="secondary" data-studio-series="${esc(item.id)}" data-kind="descending">递减组</button>
+   <button type="button" class="secondary" data-studio-superset="${esc(item.id)}">超级组</button>
+  </div>
+ </details>
+ ${series?`<button type="button" class="secondary full" data-studio-series-finish="${esc(item.id)}" ${stages<2?'disabled':''}>完成本轮</button>`:''}`;
+}
+function handGuide(item){
+ return item.customName?'<p class="small muted">自建动作可在动作库中补充做法。</p>':'';
+}
 export function studioWorkoutHTML(state,links,historyHTML){
- const p=state.draft,c=p.freeConfig,open=p.studioOpenId,done=p.items.filter(i=>i.studioDoneAt),recorded=p.items.filter(i=>i.actualSetDetails?.length),groups=p.studioGroups||[];
- const card=i=>{const expanded=open===i.id,name=activityName(i),warn=studioCaution(p,i,state.profile,state.assessments),blocked=studioRecordBlock(p,i,state.profile,state.assessments),group=groups.find(g=>g.itemIds.includes(i.id));
-  return `<article class="studio-item ${i.studioDoneAt?'done':''} ${expanded?'expanded':''}"><button class="studio-item-head" data-studio-open="${esc(i.id)}" aria-expanded="${expanded}"><span>${i.studioDoneAt?icon('check'):icon('strength')}</span><strong>${esc(name)}</strong><small>${i.studioDoneAt?'已练完':i.actualSetDetails?.length?`已记${i.actualSetDetails.length}组`:'待记录'}${group?` · ${esc(group.name)}`:''}</small></button>${expanded?`<div class="studio-item-body free-active">${warn?.safety&&!p.pausedForDiscomfort?`<p class="notice error">${esc(warn.text)}</p>`:''}${blocked&&!p.pausedForDiscomfort?`<button class="secondary full" data-studio-ack="${esc(i.id)}">我只补记已经完成的事实</button>`:''}${!blocked?`${!warn&&['mobility','recovery','cardio'].includes(i.activitySnapshot.category)?timedCard(i,state):exerciseLogForm(i,state)}`:recordedSetsHTML(i)}${!p.pausedForDiscomfort?`<button class="secondary full" data-studio-done="${esc(i.id)}">练完这个动作 ${icon('check')}</button>`:''}${group?`<div class="studio-group-controls"><button class="secondary" data-studio-next="${esc(i.id)}">组内下一项</button><button class="secondary" data-studio-finish-group="${esc(group.id)}">这组练完了</button></div>`:''}<details class="studio-more"><summary>动作详情</summary>${i.previousSetDetails?.length?`<p class="small muted">复练参考 · ${esc(setsText(i.previousSetDetails))}</p>`:''}${i.activityId?historyHTML(state,i.activityId):''}${i.activityId?`<button class="text-button" data-detail="${esc(i.activityId)}">查看做法与部位</button>${links(state,i.activityId)}`:''}<div class="free-set-delete">${(i.actualSetDetails||[]).map((_,n)=>`<button class="text-button" data-free-delete-set="${esc(i.id)}" data-index="${n}">撤销第${n+1}组</button>`).join('')}${!i.actualSetDetails?.length?`<button class="text-button" data-free-remove="${esc(i.id)}">移出未练动作</button>`:''}${group?`<button class="text-button" data-studio-ungroup="${esc(group.id)}">拆开组合（保留记录）</button>`:''}</div></details></div>`:''}</article>`;};
+ const p=state.draft,c=p.freeConfig,open=p.studioOpenId,done=p.items.filter(i=>i.studioDoneAt),recorded=p.items.filter(i=>i.actualSetDetails?.length);
+ const card=i=>{const expanded=open===i.id,name=activityName(i),warn=studioCaution(p,i,state.profile,state.assessments),blocked=studioRecordBlock(p,i,state.profile,state.assessments),group=studioGroupFor(p,i),groupControls=studioGroupControls(p,i);
+  return `<article class="studio-item ${i.studioDoneAt?'done':''} ${expanded?'expanded':''}"><button class="studio-item-head" data-studio-open="${esc(i.id)}" aria-expanded="${expanded}"><span>${i.studioDoneAt?icon('check'):icon('strength')}</span><strong>${esc(name)}</strong><small>${i.studioDoneAt?'已练完':i.actualSetDetails?.length?`已记 ${i.actualSetDetails.length} 条`:'待记录'}${group?' · 超级组':''}</small></button>${expanded?`<div class="studio-item-body free-active">${warn?.safety&&!p.pausedForDiscomfort?`<p class="notice error">${esc(warn.text)}</p>`:''}${blocked&&!p.pausedForDiscomfort?`<button class="secondary full" data-studio-ack="${esc(i.id)}">我只补记已经完成的事实</button>`:''}${!blocked?`${!warn&&['mobility','recovery','cardio'].includes(i.activitySnapshot.category)?timedCard(i,state,{groupControls}):exerciseLogForm(i,state,{groupControls})}`:recordedSetsHTML(i,{editable:true})}${!p.pausedForDiscomfort?`<button class="secondary full" data-studio-done="${esc(i.id)}">练完这个动作 ${icon('check')}</button>`:''}${group?`<div class="studio-group-controls"><button class="secondary" data-studio-finish-group="${esc(group.id)}">超级组练完了</button></div>`:''}${i.activityId?`<button class="secondary studio-guide" data-detail="${esc(i.activityId)}">查看动作做法</button>`: handGuide(i)}<details class="studio-more"><summary>历史与管理</summary>${i.previousSetDetails?.length?`<p class="small muted">复练参考 · ${esc(setsText(i.previousSetDetails))}</p>`:''}${i.activityId?historyHTML(state,i.activityId):''}${i.activityId?`<button class="text-button" data-detail="${esc(i.activityId)}">查看做法与部位</button>${links(state,i.activityId)}`:''}<div class="free-set-delete">${!i.actualSetDetails?.length?`<button class="text-button" data-free-remove="${esc(i.id)}">移出未练动作</button>`:''}${group?`<button class="text-button" data-studio-ungroup="${esc(group.id)}">拆开组合（保留记录）</button>`:''}</div></details></div>`:''}</article>`;};
  const active=p.items.filter(i=>!i.studioDoneAt||i.id===open),completed=done.filter(i=>i.id!==open);
  return `<section class="training-studio">
   ${p.pausedForDiscomfort?'<p class="notice error">本次已出现不舒服，请结束并保留已记录内容。</p>':''}

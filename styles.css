@@ -204,3 +204,26 @@ input[type=radio]{width:17px;height:17px;accent-color:var(--accent);margin:0;fle
 .review-save-bar>span{color:var(--muted);font-size:12px}
 .secondary.danger{border-color:#d99e8d;background:#fff3ee;color:#983723}
 .secondary.danger:hover{background:#fce6de}
+
+.set-line-editable{width:100%;min-height:44px;text-align:left;background:transparent;cursor:pointer;flex-wrap:wrap}
+.set-line-editable strong{white-space:nowrap}
+.set-line-editable>.icon:last-child{margin-left:auto;width:14px}
+.set-line-editable:hover,.set-line-editable:active{background:#edf4ef}
+.set-line-editable small{color:var(--muted);overflow-wrap:anywhere}
+.recorded-set-delete>button{margin-top:8px}
+
+/* 紧凑组次记录 */
+.set-compact-fields{display:flex;align-items:end;gap:6px;flex-wrap:wrap}
+.set-compact-fields .set-weight,.set-compact-fields .set-quantity{display:contents}
+.set-compact-fields .set-weight>label:first-child,.set-compact-fields .set-quantity>label,.set-side{flex:1 1 65px;min-width:60px}
+.set-compact-fields .set-weight>label+label{flex:1 1 100px;min-width:95px}
+.set-compact-fields .inline-choice{flex:1 1 90px;min-width:85px}
+.set-compact-fields label,.set-compact-fields legend{font-size:12px}
+.set-compact-fields input,.set-compact-fields select{min-width:0;padding-inline:8px}
+.set-save-actions{display:flex;gap:8px;align-items:stretch}
+.set-save-actions .primary{flex:1}
+.set-save-actions .set-reset{width:48px;min-width:48px;padding:10px}
+.set-record-row{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
+.set-record-row .set-line{flex:1;min-width:0;border:0}
+.set-record-row .set-reuse{flex:none;min-height:40px;padding:6px 10px;font-size:12px}
+.set-record-row>span{flex:1}

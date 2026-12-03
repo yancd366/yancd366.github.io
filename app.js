@@ -11,13 +11,13 @@ import { esc, icon, badge, dateText, elapsedText, choiceGroup } from './ui.js';
 import { buildIntakeInput, validateIntake, buildPlanInput, validatePlan, buildLogInput, validateLog, logToRecords, setsText, parseSetsText, setSummary } from './ai.js';
 import { normalizeStore,parseBackup,mergeBackup,sanitizeForExport,rawBackupText } from './storage.js';
 import { directConfig, directConsentId, providerHost, directMessages, callDirect, allowedBase, AINetworkError, proxyPossible, organizeModel, ORGANIZE_MODELS } from './ai-direct.js';
-import { validateSets, restDefault, isTimed, timeTarget } from './training.js';
+import { validateSets, changeRecordedSet, restDefault, isTimed, timeTarget } from './training.js';
 import { safetyBlock, textMentionsLimits, preservePainContext } from './safety.js';
 import { abilityEntry, abilityBlock, allowedUses, buildAbilityIntakeInput, validateAbilityIntake, abilityRecords, redFlagCheck } from './abilities.js';
 import { captureEntry, captureHasEvidence, captureEvidence, splitSharedText, buildKnowledgeImportInput, validateKnowledgeImport, applyKnowledgeCard, saveManualVideoSummary, saveLinkBookmark, deleteKnowledge, capturePlatforms, CONTENT_TYPES, PLAN_POINT_KINDS } from './knowledge.js';
 import { allowedIngestBase,ingestConfig,ingestConfigFor,ingestRoutes,anyIngestConfigured,nextIngestSettings,INGEST_ROUTES,supportedAutoCapture,preferVideoIngest,submitIngest,readIngestJob,applyIngestResult,readActionFrame,readImageEvidence } from './ingest.js';
 import { saveImage,readImage,setMediaScope } from './media-store.js';
-import { exerciseLogForm,sessionEditForm,assessmentForm,abilityIntakeForm,abilityConfirmForm,methodConfirmForm,digestConfirmForm,activityFields,activityIntakeForm,selfCheckTaskForm,selfCheckSummaryForm,activityName } from './experience.js';
+import { exerciseLogForm,sessionEditForm,editRecordedSetHTML,assessmentForm,abilityIntakeForm,abilityConfirmForm,methodConfirmForm,digestConfirmForm,activityFields,activityIntakeForm,selfCheckTaskForm,selfCheckSummaryForm,activityName } from './experience.js';
 import { SELF_CHECK_TASKS, selfCheckRecords } from './self-check.js';
 import { syncPersonalActivities,createPersonalActivity,updatePersonalActivity,setActivityPlanning,archivePersonalActivity,deletePersonalActivity,addToDraft,buildActivityIntakeInput,validateActivityIntake,PLANNING_USES } from './personal-activities.js';
 import { buildDigestInput,validateDigest,applyDigest,setTopicPlanning,deleteTopicCard } from './digest.js';
@@ -50,8 +50,8 @@ import {scenesHTML,sceneEditorHTML,sceneSelectedHTML,readSceneForm,sceneProposal
 import {buildSceneAIInput,validateSceneAI} from './scene-ai.js';
 import {buildActionDiscoveryInput,webActionSource,webActionIntakeInput,saveWebActionSource} from './action-discovery.js';
 import {actionSearchForm,actionDiscoveryHTML,actionSourceForm} from './action-discovery-view.js';
-import {createStudio,upgradeStudio,pickStudioActivity,openStudioItem,markStudioDone,studioSetMetadata,studioRecordBlock,acknowledgeStudioItem,toggleStudioSelection,addStudioSelection,nextStudioGroupItem,finishStudioGroup,ungroupStudio,repeatSession,addStudioCustom,studioDataForStorage} from './training-studio.js';
-import {studioCandidatesHTML} from './training-studio-view.js';
+import {createStudio,upgradeStudio,pickStudioActivity,openStudioItem,markStudioDone,studioSetMetadata,studioRecordBlock,acknowledgeStudioItem,toggleStudioSelection,addStudioSelection,nextStudioGroupItem,finishStudioGroup,ungroupStudio,repeatSession,addStudioCustom,studioDataForStorage,studioGroupFor,studioGroupRounds,setStudioSeries,finishStudioSeriesRound,addStudioSuperset} from './training-studio.js';
+import {studioCandidatesHTML,studioSupersetForm} from './training-studio-view.js';
 import {durationAt} from './training-duration.js';
 import {logConfirmationHTML} from './training-log-view.js';
 import {buildScenePoolInput,validateScenePool,mergePoolSuggestions,applyScenePoolSelection} from './scene-pool.js';
@@ -134,8 +134,32 @@ function render(){
   hydrateImages($('#app'));
   for(const form of document.querySelectorAll('#app form'))form.dataset.initial=JSON.stringify([...new FormData(form)]);
   paintDwell();
+  paintStudioFooter();
   window.dispatchEvent(new Event('xundong:ui-ready'));
 }
+let studioFooterTimer,studioFooterPlan=null,studioFooterVisible=false;
+function paintStudioFooter(){
+  const footer=$('.studio-footer');
+  footer?.classList.toggle('is-visible',Boolean(state.draft?.pausedForDiscomfort)||studioFooterVisible&&studioFooterPlan===state.draft?.id);
+}
+function revealStudioFooter(){
+  if(page!=='today'||state.draft?.studioVersion!==1||!$('.studio-footer'))return;
+  studioFooterPlan=state.draft.id;
+  studioFooterVisible=true;
+  paintStudioFooter();
+  clearTimeout(studioFooterTimer);
+  studioFooterTimer=setTimeout(()=>{studioFooterVisible=false;paintStudioFooter();},4000);
+}
+document.addEventListener('click',event=>{
+  if(event.target.closest('#app main'))revealStudioFooter();
+},true);
+let studioFooterScrollTop=window.scrollY;
+window.addEventListener('scroll',()=>{
+  const top=window.scrollY;
+  if(top>studioFooterScrollTop)revealStudioFooter();
+  studioFooterScrollTop=top;
+},{passive:true});
+
 function paintDwell(){
   const draft=state.draft,item=draft?.items?.[draft.cursor??0];
   const key=draft?.startedAt&&item?`${draft.id}:${item.id}`:null;
@@ -264,7 +288,7 @@ function syncSetMeasurement(form){
 }
 document.addEventListener('change',event=>{
   const input=event.target,form=input.form;
-  if(input.name!=='doseUnit'||!form?.hasAttribute('data-set-form'))return;
+  if(input.name!=='doseUnit'||!form||!form.matches('[data-set-form],#recorded-set-edit-form'))return;
   form.elements.namedItem('quantity').value='';
   syncSetMeasurement(form);
 });
@@ -594,9 +618,9 @@ function detail(id){
   const list=(title,items,tag='ul')=>items?.length?`<h3>${title}</h3><${tag} class="cues">${items.map(c=>`<li>${esc(c)}</li>`).join('')}</${tag}>`:'';
   const sourceIds=[a.sourceId,...(a.refs||[])].filter((s,i,all)=>sources[s]&&all.indexOf(s)===i);
   showModal(a.name,`<div class="detail-intro"><span class="activity-icon ${a.category}">${icon(a.category)}</span><div><div class="tags">${badge(systems[a.system])}${badge(goals[a.category])}${a.level&&!a.difficulty.includes('第')?badge(`第 ${a.level} 式`):''}${badge(a.difficulty)}</div><p>${esc(a.description)}</p>${a.aliases.length?`<p class="small muted">也叫：${esc(a.aliases.join(' / '))}</p>`:''}</div></div><div class="detail-facts"><div><span>可以在哪里练</span><strong>${a.places.map(p=>places[p]).join('、')}</strong></div><div><span>所需器械</span><strong>${a.equipment.length?a.equipment.map(e=>equipmentLabels[e]).join('、'):'无需器械'}</strong></div><div><span>关注部位</span><strong>${a.body.join('、')}</strong></div></div>${a.category==='strength'?`<div class="target-facts"><p><strong>主要训练：</strong>${regionLabel(a.primaryRegions||[])||'尚未标注'}</p>${a.secondaryRegions?.length?`<p class="muted small">辅助参与：${regionLabel(a.secondaryRegions)}（不等同于独立训练）</p>`:''}</div>`:''}
-  ${list('起始姿势',a.setup)}${list(a.kind==='routine'?'套路组成':'动作步骤',a.steps,'ol')}${list(a.steps?.length?'关键要点':'练习提示',a.cues)}${list('常见错误',a.mistakes)}${a.dose?`<h3>参考练习量</h3><p class="guidance-text">${esc(a.dose)}</p>`:''}${a.breathing?`<h3>呼吸</h3><p class="guidance-text">${esc(a.breathing)}</p>`:''}${a.standards?.length?`<h3>进阶标准</h3><div class="detail-facts standards">${a.standards.map(x=>`<div><span>${esc(x.label)}</span><strong>${esc(x.value)}</strong></div>`).join('')}</div>`:''}
+  ${activityMediaHTML(state,id,a)}${list('起始姿势',a.setup)}${list(a.kind==='routine'?'套路组成':'动作步骤',a.steps,'ol')}${list(a.steps?.length?'关键要点':'练习提示',a.cues)}${list('常见错误',a.mistakes)}${a.dose?`<h3>参考练习量</h3><p class="guidance-text">${esc(a.dose)}</p>`:''}${a.breathing?`<h3>呼吸</h3><p class="guidance-text">${esc(a.breathing)}</p>`:''}${a.standards?.length?`<h3>进阶标准</h3><div class="detail-facts standards">${a.standards.map(x=>`<div><span>${esc(x.label)}</span><strong>${esc(x.value)}</strong></div>`).join('')}</div>`:''}
   <p class="small muted">产品候选，尚未专业审核。${a.selectable===false?'暂不参与自动安排，建议在有指导或足够基础时尝试。':a.tier===3?'高级动作，只为有规律训练经历的用户安排。':'参考练习量为一般范围，建议时长是原型时间分配，都不是个人运动处方。'}</p>
-  ${activityHistoryHTML(state,id)}${activityMediaHTML(state,id,a)}${personalSectionHTML(a)}${usesSectionHTML(id)}<form id="note-form" data-activity="${id}" class="note-editor"><div class="section-heading"><h3>${icon('bookmark')} 我的心得</h3><span class="small muted">下次练习时会显示</span></div><textarea name="text" aria-label="我的动作心得" maxlength="4000" placeholder="用自己的话，记下有帮助的提示……">${esc(note?.text||'')}</textarea>${note?.origin==='workbook'?'<p class="small muted">来自原表格的个人经验，不作为通用动作标准。</p>':''}<button class="secondary" type="submit">保存心得</button>${note?.history.length?`<details><summary>查看 ${note.history.length} 次历史版本</summary>${[...note.history].reverse().map(h=>`<p>${esc(h.text||'（空白）')}</p>`).join('')}</details>`:''}</form>
+  ${activityHistoryHTML(state,id)}${personalSectionHTML(a)}${usesSectionHTML(id)}<form id="note-form" data-activity="${id}" class="note-editor"><div class="section-heading"><h3>${icon('bookmark')} 我的心得</h3><span class="small muted">下次练习时会显示</span></div><textarea name="text" aria-label="我的动作心得" maxlength="4000" placeholder="用自己的话，记下有帮助的提示……">${esc(note?.text||'')}</textarea>${note?.origin==='workbook'?'<p class="small muted">来自原表格的个人经验，不作为通用动作标准。</p>':''}<button class="secondary" type="submit">保存心得</button>${note?.history.length?`<details><summary>查看 ${note.history.length} 次历史版本</summary>${[...note.history].reverse().map(h=>`<p>${esc(h.text||'（空白）')}</p>`).join('')}</details>`:''}</form>
   ${relationGroup('退阶选择',linked('progression','to'))}${relationGroup('下一步进阶',linked('progression','from'))}${relationGroup('可以怎么替换',linked('alternative'))}${relationGroup('相关动作',linked('component'))}<div class="source-note"><span>内容来源</span>${sourceIds.map((sid,i)=>{const source=sources[sid];return `<strong>${esc(source.title)}</strong>${i===0&&a.sourceLocator?`<span>${esc(a.sourceLocator)}</span>`:''}${source.url?`<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">查看参考资料 ${icon('arrow')}</a>`:''}`;}).join('')}<small>来源链接用于追溯；不代表该来源逐条审核了本候选。</small></div>`);
 }
 // ---------- AI ----------
@@ -986,14 +1010,73 @@ function stopTimer(record){
   const seconds=target?.countdown?Math.max(1,Math.min(target.min,activeSec)):Math.max(1,activeSec);
   recordSet(id,{reps:null,seconds:Math.round(seconds),loadKg:null,feeling:''});
 }
-// 与手动 set-form 相同的记录路径:追加一组、标记完成、非「不舒服」则起回合间休息。
-function recordSet(id,set){
-  if(isFreeWorkout(state.draft)){const item=state.draft.items.find(i=>i.id===id),block=state.draft.studioVersion===1?studioRecordBlock(state.draft,item,state.profile,state.assessments):freeRecordingBlock(state.draft,state.profile,state.assessments);if(block){toast(block);return false;}}
+function readRecordedSet(form){
+  const number=name=>{const value=form.get(name);return value==null||value===''?null:Number(value);};
+  const unit=form.get('doseUnit'),value=number('quantity');
+  return {reps:form.has('legacyReps')?number('legacyReps'):unit==='reps'?value:null,
+    seconds:form.has('legacySeconds')?number('legacySeconds'):unit==='seconds'?value:null,
+    loadKg:number('loadKg'),loadBasis:form.get('loadBasis')||undefined,side:form.get('side')||undefined,feeling:form.get('feeling')};
+}
+function noteDiscomfort(state,item){
+  state.draft.pausedForDiscomfort=true;
+  state.observations.push({id:uid(),text:activityName(item)+'：本组出现不舒服',source:'self_report',createdAt:new Date().toISOString()});
+}
+function announceSetChange(message){
+  const status=$('#set-update');
+  status.textContent='';
+  requestAnimationFrame(()=>{status.textContent=message;});
+}
+function recordSet(id,set,{inSheet=false}={}){
+  const plan=state.draft,item=plan?.items.find(item=>item.id===id);
+  if(!item)return false;
+  if(plan.pausedForDiscomfort){toast('本次训练已暂停，请先保存记录。');return false;}
+  if(isFreeWorkout(plan)){
+    const block=plan.studioVersion===1?studioRecordBlock(plan,item,state.profile,state.assessments):freeRecordingBlock(plan,state.profile,state.assessments);
+    if(block){toast(block);return false;}
+  }
   validateSets([set]);
-  const item0=state.draft?.items.find(i=>i.id===id);const a=item0&&activityById(item0.activityId);
-  const ok=commit(s=>{const i=s.draft.items.find(i=>i.id===id),actual={...set,...(s.draft.studioVersion===1?studioSetMetadata(s.draft,i):isFreeWorkout(s.draft)?{phase:i.role}:{} )};Object.assign(i,setSummary([...(i.actualSetDetails||[]),actual]));i.status='completed';delete i.studioDoneAt;if(set.feeling==='discomfort'){s.draft.pausedForDiscomfort=true;s.observations.push({id:uid(),text:activityName(i)+'：本组出现不舒服',source:'self_report',createdAt:new Date().toISOString()});}});
-  if(ok){if(set.feeling==='discomfort'){rest=null;paintRest();}else startRest(item0);render();toast('已记录。');}
-  return ok;
+  const group=plan.studioVersion===1?studioGroupFor(plan,item):null;
+  const before=group?studioGroupRounds(plan,group).complete:0;
+  const ok=commit(s=>{
+    const draft=s.draft,current=draft.items.find(item=>item.id===id);
+    const metadata=draft.studioVersion===1?studioSetMetadata(draft,current):isFreeWorkout(draft)?{phase:current.role}:{};
+    Object.assign(current,setSummary([...(current.actualSetDetails||[]),{...set,...metadata}]));
+    current.status='completed';
+    delete current.studioDoneAt;
+    if(set.feeling==='discomfort')noteDiscomfort(s,current);
+  });
+  if(!ok)return false;
+  const completedRound=!group||studioGroupRounds(state.draft,group).complete>before;
+  if(set.feeling==='discomfort'||item.studioSeries||!completedRound){rest=null;paintRest();}
+  else startRest(item);
+  if(inSheet)setDialog(id);
+  render();
+  announceSetChange('本组已保存');
+  return true;
+}
+let pendingRecordedSet=null;
+function openRecordedSet(itemId,index){
+  if(!canLeaveAction())return;
+  const plan=state.draft,item=plan?.items.find(item=>item.id===itemId),set=item?.actualSetDetails?.[index];
+  if(!set){toast('找不到这一组。');return;}
+  pendingRecordedSet={planId:plan.id,itemId,index,original:JSON.stringify(set)};
+  showModal('编辑组次',editRecordedSetHTML(item,index));
+}
+function updateRecordedSet(updates){
+  const target=pendingRecordedSet;
+  if(!target)throw Error('请重新选择组次。');
+  if(commit(s=>{
+    const item=s.draft?.items.find(item=>item.id===target.itemId);
+    const previous=item?.actualSetDetails?.[target.index];
+    if(s.draft?.id!==target.planId||!previous||JSON.stringify(previous)!==target.original)throw Error('这组已变化，请重新打开核对。');
+    changeRecordedSet(item,target.index,updates);
+    if(updates?.feeling==='discomfort'&&previous.feeling!=='discomfort')noteDiscomfort(s,item);
+  })){
+    pendingRecordedSet=null;
+    rest=null;paintRest();
+    $('#sheet').close();render();
+    announceSetChange(updates?'组次已更新':'组次已删除');
+  }
 }
 function ensureAI(){if(!aiState.ready||!aiState.paired||state.settings?.aiConsent?.providerId!==aiState.consentId){aiSettings();return false;}return true;}
 function directSection(){
@@ -1124,6 +1207,44 @@ document.addEventListener('click',e=>{
   if(el.dataset.repeatSession){if(!canLeaveAction())return;try{if(commit(s=>s.draft=repeatSession(s,el.dataset.repeatSession))){$('#sheet').close();navigate('today');}}catch(error){toast(error.message);}return;}
   if(el.dataset.manualVideoSummary){manualVideoSummaryDialog(el.dataset.manualVideoSummary);return;}
   if(el.dataset.copyVideoUrl){const capture=state.captures.find(c=>c.id===el.dataset.copyVideoUrl);if(!capture?.rawUrl)return toast('找不到原视频链接。');if(!navigator.clipboard?.writeText)return toast('当前浏览器不允许读取剪贴板，请从知识卡点“打开原视频”。');navigator.clipboard.writeText(capture.rawUrl).then(()=>toast('已复制原视频链接。')).catch(()=>toast('当前浏览器不允许读取剪贴板，请从知识卡点“打开原视频”。'));return;}
+  if(el.dataset.reuseSet||el.dataset.reusePrevious){
+    const itemId=el.dataset.reuseSet||el.dataset.reusePrevious;
+    const item=state.draft?.items.find(row=>row.id===itemId);
+    const form=document.querySelector(`[data-set-form][data-item="${CSS.escape(itemId)}"]`);
+    if(!item||!form){toast('请先打开这个动作的记录表单。');return;}
+    const latest=el.dataset.reusePrevious?[...state.sessions].sort((a,b)=>new Date(b.endedAt)-new Date(a.endedAt)).flatMap(session=>session.items.filter(row=>row.activityId===item.activityId&&row.status==='completed')).find(row=>row.actualSetDetails?.length):item;
+    const set=latest?.actualSetDetails?.[Number(el.dataset.index)];
+    if(!set)return;
+    const weight=form.elements.namedItem('loadKg'),basis=form.elements.namedItem('loadBasis'),side=form.elements.namedItem('side');
+    if(weight)weight.value=set.loadKg??'';
+    if(basis)basis.value=set.loadBasis||'unknown';
+    if(side)side.value=set.side||'';
+    const unit=set.seconds!=null&&set.reps==null?'seconds':'reps';
+    const radio=form.querySelector(`[name="doseUnit"][value="${unit}"]`);
+    if(radio)radio.checked=true;
+    form.elements.namedItem('quantity').value=unit==='seconds'?set.seconds??'':set.reps??'';
+    const feeling=form.elements.namedItem('feeling');if(feeling)feeling.value='';
+    syncSetMeasurement(form);
+    if(set.seconds!=null&&set.reps!=null)toast('该记录同时有次数和秒数，请核对本次数量。');
+    return;
+  }
+  if(el.dataset.editRecordedSet){openRecordedSet(el.dataset.editRecordedSet,Number(el.dataset.index));return;}
+  if(el.dataset.studioSeries||el.dataset.studioSeriesFinish||el.dataset.studioSuperset){
+    if(state.draft?.studioVersion!==1||state.draft.pausedForDiscomfort)return;
+    if((timer||el.dataset.studioSeriesFinish)&&!canLeaveAction())return;
+    const itemId=el.dataset.studioSeries||el.dataset.studioSeriesFinish||el.dataset.studioSuperset;
+    const item=state.draft.items.find(item=>item.id===itemId);
+    if(!item)return;
+    try{
+      if(el.dataset.studioSuperset){showModal('组成超级组',studioSupersetForm(state,item));return;}
+      const finishing=Boolean(el.dataset.studioSeriesFinish);
+      if(commit(s=>{if(finishing)finishStudioSeriesRound(s.draft,itemId);else setStudioSeries(s.draft,itemId,el.dataset.kind);})){
+        if(finishing){startRest(item);render();}
+        else repaintTrainingAddition();
+      }
+    }catch(error){toast(error.message);}
+    return;
+  }
   if(el.dataset.logSet){setDialog(el.dataset.logSet);return;}
   if(el.dataset.rest){if(el.dataset.rest==='add'&&rest)rest.endsAt+=30000;else rest=null;paintRest();return;}
   if(el.dataset.timer){const item=state.draft?.items.find(i=>i.id===el.dataset.timer);if(item)startTimer(item);return;}
@@ -1322,6 +1443,7 @@ document.addEventListener('click',e=>{
     }
     case 'confirm-discard':if(commit(s=>s.draft=null)){timer=null;paintTimer();rest=null;paintRest();$('#sheet').close();render();}break;
     case 'finish':finishDialog();break;
+    case 'delete-recorded-set':try{updateRecordedSet(null);}catch(error){toast(error.message);}break;
     case 'ai-plan':aiState.text=$('#ai-text')?.value||'';if(ensureAI())withBusy(aiPlan,'plan');break;
     case 'generate-offline':$('#sheet').close();generateLocal();break;
     case 'ai-adjust':{const text=$('#ai-adjust-text')?.value.trim();if(!text){toast('先写下想怎么调整。');break;}aiState.adjustText=text;if(ensureAI())withBusy(()=>aiAdjust(text),'adjust');break;}
@@ -1357,6 +1479,11 @@ document.addEventListener('change',event=>{
   if(selector)form.querySelector('[data-review-count]').textContent=`已选 ${form.querySelectorAll(selector).length} 项`;
 });
 document.addEventListener('change',e=>{if(e.target.matches('[data-reference-mode]')){const mode=['auto','selected','none'].includes(e.target.value)?e.target.value:'auto';if(commit(s=>{s.settings.planningReferences={mode,selectedIds:s.settings.planningReferences?.selectedIds||[]};s.settings.useCorpus=mode!=='none';})){render();toast(mode==='auto'?'会按今天情况自动挑选资料。':mode==='selected'?'本次只参考你勾选的资料。':'这次安排不参考知识库。');}return;}if(e.target.matches('[data-reference-id]')){const id=e.target.dataset.referenceId,on=e.target.checked;if(commit(s=>{const p=s.settings.planningReferences||{mode:'auto',selectedIds:[]},ids=new Set(p.selectedIds||[]);on?ids.add(id):ids.delete(id);s.settings.planningReferences={...p,mode:'selected',selectedIds:[...ids]};s.settings.useCorpus=true;})){render();}else render();return;}if(e.target.id==='method-card'||e.target.id==='method-mode'){const id=$('#method-card')?.value||null,mode=$('#method-mode')?.value||'inspiration';if(commit(s=>s.settings.methodPreference=id?{creatorProfileId:id,mode}:null)){render();toast(id?`下次 AI 安排会按「${state.creatorProfiles.find(p=>p.id===id)?.title}」· ${METHOD_MODES[mode].label}。`:'不按创作者方法安排。');}return;}if(e.target.dataset.activityPlanning){const id=e.target.dataset.activityPlanning,use=e.target.value;try{if(commit(s=>setActivityPlanning(s,id,use))){render();detail(id);toast(use==='allowed'?'之后的安排可以自动选到它了。':'改为仅手动使用。');}}catch(error){e.target.value=state.personalActivities.find(p=>p.id===id)?.planningUse||'manual_only';toast(error.message);}return;}if(e.target.dataset.topicPlanning){const id=e.target.dataset.topicPlanning,on=e.target.checked;if(commit(s=>setTopicPlanning(s,id,on))){render();toast(on?'这张主题总结会参与安排。':'这张主题总结不再参与安排。');}else render();return;}if(e.target.id==='use-corpus'){const on=e.target.checked;if(commit(s=>{s.settings.useCorpus=on;s.settings.planningReferences={mode:on?'auto':'none',selectedIds:s.settings.planningReferences?.selectedIds||[]};}))toast(on?'安排时会参考你的知识库。':'这之后的安排不参考知识库。');return;}if(e.target.matches('[data-ai-organize-model]')){const m=ORGANIZE_MODELS.includes(e.target.value)?e.target.value:null;if(commit(s=>s.settings.aiOrganizeModel=m))toast(m?`整理类任务将使用 ${m}。`:'整理类任务改回和安排用同一个模型。');return;}if(e.target.dataset.methodPlanning){const id=e.target.dataset.methodPlanning,allowed=e.target.checked;if(commit(s=>setMethodPlanning(s,id,allowed))){render();toast(allowed?'已允许这张方法卡参与安排。':'已取消用于安排。');}else render();return;}if(e.target.dataset.abilityUse){const id=e.target.dataset.abilityUse,use=e.target.value,a=state.assessments.find(a=>a.id===id);if(a&&allowedUses(a).includes(use)&&commit(s=>s.assessments.find(a=>a.id===id).recommendationUse=use)){render();toast(use==='gentle_preference'?'已设为温和参考，会参与之后的安排。':'已更新用途。');}else render();return;}if(e.target.id==='focus'){request.focus=e.target.value;if(request.focus!=='strength')request.targetRegions=[];render();$('#focus')?.focus();}if(e.target.hasAttribute('data-readiness')){request.readiness=e.target.value;refreshFollowAlong();}if(e.target.id==='library-group-switch'){selectLibraryGroup(e.target.value);return;}if(e.target.id==='library-place'){filters.place=e.target.value;filters.visibleCount=LIBRARY_PAGE_SIZE;render();}});
+document.addEventListener('input',event=>{
+  if(event.target.id!=='studio-superset-search')return;
+  const text=event.target.value.trim().toLowerCase();
+  for(const row of event.target.form.querySelectorAll('[data-superset-option]'))row.hidden=!row.dataset.supersetOption.includes(text);
+});
 document.addEventListener('input',e=>{if(e.target.matches?.('#capture-form [name=shareText]'))showCaptureDetection();if(e.target.id==='ai-text'){aiState.text=e.target.value;refreshFollowAlong();}if(e.target.id==='activity-search'){const pos=e.target.selectionStart;filters.search=e.target.value;filters.visibleCount=LIBRARY_PAGE_SIZE;render();const input=$('#activity-search');input.focus();input.setSelectionRange(pos,pos);}});
 document.addEventListener('change',e=>{if(['training-minutes','training-range'].includes(e.target.id)){const minutes=e.target.id==='training-range'?durationAt(Number(e.target.value),JSON.parse(e.target.dataset.minuteChoices||'[]')):Number(e.target.value);if(!Number.isInteger(minutes)||minutes<10||minutes>120){if(e.target.id==='training-minutes')e.target.value=request.minutes;toast('正式训练请输入 10～120 的整数分钟。');return;}request={...request,minutes,timeMode:'training'};render();}});
 document.addEventListener('input',e=>{if(e.target.id==='training-range'){const minutes=durationAt(Number(e.target.value),JSON.parse(e.target.dataset.minuteChoices||'[]'));if(minutes==null)return;request={...request,minutes,timeMode:'training'};$('#training-minutes').value=request.minutes;e.target.setAttribute('aria-valuetext',`${minutes}分钟`);refreshFollowAlong();}});
@@ -1675,13 +1802,15 @@ document.addEventListener('submit',async e=>{
     }
     if(form.id==='import-confirm-form'){if(!importDraft)throw new Error('请重新选择备份。');const result=mergeBackup(state,importDraft.state,Boolean(f.get('profile')));await restoreMediaImages(importDraft.images);ok=commit(s=>Object.assign(s,result.state));if(ok){importDraft=null;toast('已合并 '+result.added+' 条记录及备份中的本机图片。');}}
     if(form.id==='manual-log-form'){const {sessions}=logToRecords([{date:f.get('date'),durationMinutes:f.get('minutes')===''?null:Number(f.get('minutes')),effort:null,feedback:f.get('note'),items:[{name:f.get('name').trim(),activityId:null,sets:[],note:f.get('note'),durationMinutes:null,distanceKm:null,confirmed:true}]}],'');ok=commit(s=>{s.sessions.push(...sessions);s.sessions.sort((a,b)=>new Date(a.endedAt)-new Date(b.endedAt));});}
+    if(form.id==='recorded-set-edit-form'){updateRecordedSet(readRecordedSet(f));return;}
+    if(form.id==='studio-superset-form'){
+      if(state.draft?.studioVersion!==1||state.draft.pausedForDiscomfort)throw Error('本次训练无法新增组合。');
+      if(commit(s=>addStudioSuperset(s.draft,form.dataset.item,f.getAll('paired'),s.profile,s.assessments)))repaintTrainingAddition();
+      return;
+    }
     if(form.hasAttribute('data-set-form')){
-      if(state.draft?.pausedForDiscomfort)throw new Error('请先结束这次活动，不继续增加负荷。');
-      if(isFreeWorkout(state.draft)){const item=state.draft.items.find(i=>i.id===form.dataset.item),block=state.draft.studioVersion===1?studioRecordBlock(state.draft,item,state.profile,state.assessments):freeRecordingBlock(state.draft,state.profile,state.assessments);if(block)throw new Error(block);}
-      const number=k=>{const v=f.get(k);return v==null||v===''?null:Number(v);};const unit=f.get('doseUnit'),value=number('quantity');const set={reps:unit==='reps'?value:null,seconds:unit==='seconds'?value:null,loadKg:number('loadKg'),loadBasis:f.get('loadBasis')||undefined,feeling:f.get('feeling')};validateSets([set]);
-      const inSheet=$('#sheet').open;
-      const id=form.dataset.item;ok=commit(s=>{const i=s.draft.items.find(i=>i.id===id),actual={...set,...(s.draft.studioVersion===1?studioSetMetadata(s.draft,i):isFreeWorkout(s.draft)?{phase:i.role}:{} )};Object.assign(i,setSummary([...(i.actualSetDetails||[]),actual]));i.status='completed';delete i.studioDoneAt;if(set.feeling==='discomfort'){s.draft.pausedForDiscomfort=true;s.observations.push({id:uid(),text:activityName(i)+'：本组出现不舒服',source:'self_report',createdAt:new Date().toISOString()});}});
-      if(ok){if(set.feeling==='discomfort'){rest=null;paintRest();}else startRest(state.draft.items.find(i=>i.id===id));if(inSheet)setDialog(id);render();toast('本组已保存。');}return;
+      recordSet(form.dataset.item,readRecordedSet(f),{inSheet:$('#sheet').open});
+      return;
     }
     if(form.id==='ai-clarify-form'){const answer=f.get('answer').trim();if(!answer)throw new Error('写一点回答再继续。');$('#sheet').close();
       if(form.dataset.next==='ability'){abilityIntake({...pendingAbility,rawText:`${pendingAbility.rawText}\n补充：${answer}`});}

@@ -8,50 +8,87 @@ import { USES } from './activity-uses.js';
 import {reviewDraft} from './activity-review.js';
 import {EXTRA_REGIONS} from './activity-regions.js';
 import { SELF_CHECK_TASKS, SELF_CHECK_RESULTS, STOP_RULE, selfCheckHistory, resultText } from './self-check.js';
-import { LOAD_BASES,FEELINGS,setsText,weightReference,lastLoad,isLoaded,isTimed,timeTarget } from './training.js';
+import { LOAD_BASES,FEELINGS,SET_GROUP_KINDS,setsText,weightReference,lastLoad,isLoaded,isTimed,timeTarget } from './training.js';
 import { abilityDimensions,abilitySignals,abilitySides,abilityAreas,abilityUses,abilitySources,activeAssessments,abilityGroup,allowedUses } from './abilities.js';
 export const activityName=i=>i.activitySnapshot?.name||activities.find(a=>a.id===i.activityId)?.name||i.customName||'未命名动作';
-export function recordedSetsHTML(item){
-  return (item.actualSetDetails||[]).map((x,n)=>`<div class="set-line"><span>第 ${n+1} 组</span><strong>${esc(setsText([x]))}</strong><span>${x.loadKg!=null?esc(LOAD_BASES[x.loadBasis]||'重量口径未注明'):''}${x.feeling?` · ${esc(FEELINGS[x.feeling]||'')}`:''}</span></div>`).join('');
+export function recordedSetsHTML(item,{editable=false}={}){
+  const stages=new Map();
+  return (item.actualSetDetails||[]).map((set,n)=>{
+    let label=`第 ${n+1} 组`;
+    if(set.studioGroupId){
+      const key=`${set.studioGroupId}:${set.studioRound}`,stage=(stages.get(key)||0)+1;
+      stages.set(key,stage);
+      const kind=set.studioGroupKind||'superset';
+      label=`${SET_GROUP_KINDS[kind]} · 第 ${set.studioRound} 轮${kind!=='superset'?`第 ${stage} 段`:''}`;
+    }
+    const detail=[set.loadKg!=null?LOAD_BASES[set.loadBasis]||'重量口径未注明':'',FEELINGS[set.feeling]].filter(Boolean).join(' · ');
+    const facts=`<span>${esc(label)}</span><strong>${esc(setsText([set])||FEELINGS[set.feeling]||'')}</strong>${detail?`<small>${esc(detail)}</small>`:''}`;
+    return editable?`<div class="set-record-row"><button type="button" class="set-line set-line-editable" data-edit-recorded-set="${esc(item.id)}" data-index="${n}">${facts}${icon('chevron')}</button><button type="button" class="secondary set-reuse" data-reuse-set="${esc(item.id)}" data-index="${n}">复用</button></div>`:`<div class="set-line">${facts}</div>`;
+  }).join('');
 }
 const feelingIcons={easy:'feelingEasy',right:'feelingRight',hard:'feelingHard',discomfort:'feelingDiscomfort'};
-export function setFeelingHTML(formId=''){
+export function setFeelingHTML(formId='',selected=''){
   const association=formId?` form="${esc(formId)}"`:'';
   const options=[['','暂不填写'],...Object.entries(FEELINGS)];
   return `<fieldset class="set-feeling">
     <legend>本组感受</legend>
     <div class="set-feeling-options">
       ${options.map(([value,label])=>`<label class="set-feeling-option">
-        <input class="sr-only" type="radio" name="feeling" value="${value}"${association}${value?'':' checked'}>
+        <input class="sr-only" type="radio" name="feeling" value="${value}"${association}${value===selected?' checked':''}>
         <span class="set-feeling-tile">${icon(feelingIcons[value]||'feelingEmpty')}<span>${label}</span></span>
       </label>`).join('')}
     </div>
   </fieldset>`;
 }
-export function exerciseLogForm(item,state,{formId='set-form',deferControls=false,showHistory=true}={}){
+function setWeightHTML(loadKg,basis='unknown'){
+  return `<div class="field-row set-weight">
+    <label>重量（kg）<input name="loadKg" data-set-load type="number" min="0" max="500" step="0.1" inputmode="decimal" placeholder="可选" value="${loadKg??''}"></label>
+    <label>重量口径<select name="loadBasis">${Object.entries(LOAD_BASES).map(([v,l])=>`<option value="${v}" ${v===basis?'selected':''}>${l}</option>`).join('')}</select></label>
+  </div>`;
+}
+function setQuantityHTML(unit,value=''){
+  return `<div class="set-quantity">
+    <label>数量<input name="quantity" type="number" min="1" max="${unit==='seconds'?7200:1000}" inputmode="numeric" value="${value}"></label>
+    ${choiceGroup('doseUnit','单位',{reps:'次',seconds:'秒'},unit)}
+  </div>`;
+}
+export function editRecordedSetHTML(item,index){
+  const set=item.actualSetDetails[index];
+  const quantity=set.reps!=null&&set.seconds!=null
+    ? `<div class="field-row"><label>次数<input name="legacyReps" type="number" min="1" max="1000" value="${set.reps}"></label><label>秒数<input name="legacySeconds" type="number" min="1" max="7200" value="${set.seconds}"></label></div>`
+    : setQuantityHTML(set.seconds!=null?'seconds':'reps',set.seconds??set.reps??'');
+  return `<form id="recorded-set-edit-form">
+    <p class="small muted">${esc(activityName(item))} · 第 ${index+1} 条</p>
+    ${setWeightHTML(set.loadKg,set.loadBasis)}
+    ${quantity}
+    <label>侧别<select name="side"><option value="">未选</option><option value="bilateral" ${set.side==='bilateral'?'selected':''}>双侧</option><option value="unilateral" ${set.side==='unilateral'?'selected':''}>单侧</option></select></label>
+    ${setFeelingHTML('',set.feeling||'')}
+    <button class="primary full" type="submit">保存修改</button>
+    <details class="recorded-set-delete"><summary class="secondary full danger">删除该组</summary><button class="secondary full danger" type="button" data-action="delete-recorded-set">确认删除</button></details>
+  </form>`;
+}
+export function exerciseLogForm(item,state,{formId='set-form',deferControls=false,showHistory=true,groupControls=''}={}){
   const a=activities.find(a=>a.id===item.activityId)||{...item.activitySnapshot,id:item.activityId||item.id,equipment:item.activitySnapshot?.equipment||[]};
-  // Pre-fill from the last recorded set (and planned reps) so you only change what differs; never auto-increases.
   const prev=lastLoad(a,state);
-  const basis=prev?.loadBasis||'unknown';
   const repsPrefill=prev?.reps??Number(String(item.prescription?.reps||'').match(/\d+/)?.[0])??'';
   const lastSet=item.actualSetDetails?.at(-1);
   const unit=lastSet?.seconds!=null||(lastSet?.reps==null&&isTimed(item,a))?'seconds':'reps';
-  // 只有负重动作(哑铃/杠铃/器械等)才显示公斤数与重量口径;活动度、自重、心肺动作不问重量。
-  const weightRow=isLoaded(a)||!item.activityId?`<div class="field-row set-weight"><label>本组重量（kg，可选）<input name="loadKg" data-set-load type="number" min="0" max="500" step="0.1" inputmode="decimal" placeholder="填实际使用的" value="${prev?.loadKg??''}"></label><label>重量口径<select name="loadBasis">${Object.entries(LOAD_BASES).map(([v,l])=>`<option value="${v}" ${v===basis?'selected':''}>${l}</option>`).join('')}</select></label></div>`:'';
-  const controls=deferControls?'':`${setFeelingHTML()}<button class="primary full" type="submit">保存本组 ${icon('check')}</button><button class="text-button" type="reset">重置输入</button>`;
-  const sets=showHistory?recordedSetsHTML(item):'';
+  const weightRow=isLoaded(a)||!item.activityId?setWeightHTML(prev?.loadKg,prev?.loadBasis):'';
+  const controls=deferControls?'':`${setFeelingHTML()}<div class="set-save-actions"><button class="primary" type="submit">保存本组 ${icon('check')}</button><button class="secondary set-reset" type="reset" aria-label="重置输入" title="重置输入">${icon('refresh')}</button></div>`;
+  const sets=showHistory?recordedSetsHTML(item,{editable:true}):'';
+  const latest=item.activityId&&[...state.sessions].sort((x,y)=>new Date(y.endedAt)-new Date(x.endedAt)).flatMap(session=>session.items.filter(row=>row.activityId===item.activityId&&row.status==='completed')).find(row=>row.actualSetDetails?.length);
+  const previousRows=(latest?.actualSetDetails||[]).map((set,n)=>`<div class="set-record-row"><span class="small muted">上次第 ${n+1} 组 · ${esc(setsText([set]))}</span><button type="button" class="secondary set-reuse" data-reuse-previous="${esc(item.id)}" data-index="${n}">复用</button></div>`).join('');
   const previous=prev&&a.category==='strength'?`<details class="set-reference"><summary>上次记录</summary><p class="small muted">${esc(weightReference(a,state).text)}</p></details>`:'';
   return `<form id="${esc(formId)}" data-set-form data-item="${item.id}">
-    ${weightRow}
-    <div class="set-quantity">
-      <label>本组数量（可选）<input name="quantity" type="number" min="1" max="${unit==='seconds'?7200:1000}" inputmode="numeric" value="${unit==='reps'?repsPrefill||'':''}"></label>
-      ${choiceGroup('doseUnit','单位',{reps:'次',seconds:'秒'},unit)}
-    </div>
+    <div class="set-compact-fields">${weightRow}
+    ${setQuantityHTML(unit,unit==='reps'?repsPrefill||'':'')}
+    <label class="set-side">侧别<select name="side" aria-label="动作侧别"><option value="">未选</option><option value="bilateral">双侧</option><option value="unilateral">单侧</option></select></label></div>
+    ${groupControls}
     ${controls}
-  </form>${sets?`<div class="set-history">${sets}</div>`:''}${previous}`;
+  </form>${sets?`<div class="set-history">${sets}</div>`:''}${previousRows?`<details class="set-reference"><summary>上次组次</summary>${previousRows}</details>`:previous}`;
 }
 // 计时/保持型动作的进行中卡:大按钮起「准备倒数 → 计时」,到点提示;手动记录折进备选。
-export function timedCard(item,state){
+export function timedCard(item,state,{groupControls=''}={}){
   const t=timeTarget(item);
   const rounds=item.prescription?.sets||1;
   const done=(item.actualSetDetails||[]).length;
@@ -59,10 +96,10 @@ export function timedCard(item,state){
   const targetText=t?(t.countdown?`保持 ${t.min} 秒`:`${t.min}–${t.max} 秒`):'';
   const restText=item.prescription?.restSeconds?`休息 ${item.prescription.restSeconds} 秒`:'';
   const target=[targetText,roundText,restText].filter(Boolean).join(' · ');
-  const sets=recordedSetsHTML(item);
+  const sets=recordedSetsHTML(item,{editable:true});
   return `<div class="timed-card">${target?`<p class="timed-target">${esc(target)}</p>`:''}`
     +`<button class="primary full timed-start" data-timer="${item.id}">${icon('play')} ${done>=rounds&&rounds>1?'再来一回合':'开始计时'}</button>`
-    +`<details class="timed-manual"><summary>手动记录</summary>${exerciseLogForm(item,state,{showHistory:false})}</details>`
+    +`<details class="timed-manual"><summary>手动记录</summary>${exerciseLogForm(item,state,{showHistory:false,groupControls})}</details>`
     +`${sets?`<div class="set-history">${sets}</div>`:''}</div>`;
 }
 export function sessionEditForm(s){

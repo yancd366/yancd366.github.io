@@ -6,3 +6,8 @@
 
 .scene-card-more>button.secondary{min-height:44px;padding:8px 10px;font-size:12px}
 .scene-card-more>summary{min-height:44px}
+
+.scene-day-actions{display:flex;gap:8px;align-items:stretch}
+.scene-day-actions .primary{flex:1;min-width:0}
+.scene-day-actions .secondary{flex:none}
+@media(max-width:400px){#scene-form .field-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#scene-form .field-row label{font-size:12px}#scene-form .field-row input{padding-inline:6px}}

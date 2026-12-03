@@ -1,6 +1,7 @@
 // Shared recording rules. Numeric limits protect data integrity, not medical clearance.
 export const LOAD_BASES = { total:'总重量（含杠）', per_hand:'每只哑铃', machine:'器械标示', assistance:'辅助重量', unknown:'未注明口径' };
 export const FEELINGS = { easy:'轻松', right:'合适', hard:'吃力', discomfort:'不舒服' };
+export const SET_GROUP_KINDS = { superset:'超级组', ascending:'递增组', descending:'递减组' };
 export function validateSets(sets) {
   if (!Array.isArray(sets) || sets.length > 30) throw new Error('每个动作最多记录 30 组。');
   for (const x of sets) {
@@ -12,8 +13,10 @@ export function validateSets(sets) {
     if (x.reps==null && x.loadKg==null && x.seconds==null && !x.feeling) throw new Error('空白组不用保存。');
     if (x.loadBasis!=null && !Object.hasOwn(LOAD_BASES,x.loadBasis)) throw new Error('请注明重量口径。');
     if (x.feeling!=null && x.feeling!=='' && !Object.hasOwn(FEELINGS,x.feeling)) throw new Error('感受选项无效。');
+    if (x.side!=null && !['unilateral','bilateral'].includes(x.side)) throw new Error('动作侧别无效。');
     if (x.phase!=null && !['warmup','main','cooldown'].includes(x.phase)) throw new Error('组次用途无效。');
     if(x.studioGroupId!=null&&(typeof x.studioGroupId!=='string'||!/^[-_a-zA-Z0-9:.]{1,150}$/.test(x.studioGroupId)||!Number.isInteger(x.studioRound)||x.studioRound<1||x.studioRound>30)||x.studioRound!=null&&x.studioGroupId==null)throw Error('组合轮次格式无效。');
+    if(x.studioGroupKind!=null&&(!x.studioGroupId||!Object.hasOwn(SET_GROUP_KINDS,x.studioGroupKind)))throw Error('组型格式无效。');
   }
   return sets;
 }
@@ -21,6 +24,15 @@ export function setSummary(sets) {
   validateSets(sets);
   const same = v => v.length && v.every(x=>x!=null&&x===v[0])?v[0]:null;
   return {actualSets:sets.length||null,actualReps:same(sets.map(x=>x.reps)),actualLoadKg:same(sets.map(x=>x.loadKg)),actualSetDetails:sets.length?sets:null};
+}
+export function changeRecordedSet(item,index,updates=null){
+  const sets=[...(item.actualSetDetails||[])];
+  if(!Number.isInteger(index)||!sets[index])throw Error('找不到这一组。');
+  if(updates)sets[index]={...sets[index],...updates};
+  else sets.splice(index,1);
+  Object.assign(item,setSummary(sets));
+  item.status=sets.length?'completed':'pending';
+  if(!sets.length)delete item.studioDoneAt;
 }
 export const setsText = sets => (sets||[]).map(x=>`${x.loadKg!=null?`${x.loadKg}kg${x.reps!=null||x.seconds!=null?'×':''}`:''}${x.reps??''}${x.seconds!=null?`${x.seconds}秒`:''}`).join('、');
 export function parseSetsText(text) {
