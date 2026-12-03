@@ -8,7 +8,7 @@ import { USES } from './activity-uses.js';
 import {reviewDraft} from './activity-review.js';
 import {EXTRA_REGIONS} from './activity-regions.js';
 import { SELF_CHECK_TASKS, SELF_CHECK_RESULTS, STOP_RULE, selfCheckHistory, resultText } from './self-check.js';
-import { LOAD_BASES,FEELINGS,SET_GROUP_KINDS,setsText,weightReference,lastLoad,isLoaded,isTimed,timeTarget } from './training.js';
+import { LOAD_BASES,FEELINGS,SET_GROUP_KINDS,setsText,weightReference,lastLoad,isTimed,timeTarget } from './training.js';
 import { abilityDimensions,abilitySignals,abilitySides,abilityAreas,abilityUses,abilitySources,activeAssessments,abilityGroup,allowedUses } from './abilities.js';
 export const activityName=i=>i.activitySnapshot?.name||activities.find(a=>a.id===i.activityId)?.name||i.customName||'未命名动作';
 export function recordedSetsHTML(item,{editable=false}={}){
@@ -73,16 +73,20 @@ export function exerciseLogForm(item,state,{formId='set-form',deferControls=fals
   const repsPrefill=prev?.reps??Number(String(item.prescription?.reps||'').match(/\d+/)?.[0])??'';
   const lastSet=item.actualSetDetails?.at(-1);
   const unit=lastSet?.seconds!=null||(lastSet?.reps==null&&isTimed(item,a))?'seconds':'reps';
-  const weightRow=isLoaded(a)||!item.activityId?setWeightHTML(prev?.loadKg,prev?.loadBasis):'';
+
   const controls=deferControls?'':`${setFeelingHTML()}<div class="set-save-actions"><button class="primary" type="submit">保存本组 ${icon('check')}</button><button class="secondary set-reset" type="reset" aria-label="重置输入" title="重置输入">${icon('refresh')}</button></div>`;
   const sets=showHistory?recordedSetsHTML(item,{editable:true}):'';
   const latest=item.activityId&&[...state.sessions].sort((x,y)=>new Date(y.endedAt)-new Date(x.endedAt)).flatMap(session=>session.items.filter(row=>row.activityId===item.activityId&&row.status==='completed')).find(row=>row.actualSetDetails?.length);
   const previousRows=(latest?.actualSetDetails||[]).map((set,n)=>`<div class="set-record-row"><span class="small muted">上次第 ${n+1} 组 · ${esc(setsText([set]))}</span><button type="button" class="secondary set-reuse" data-reuse-previous="${esc(item.id)}" data-index="${n}">复用</button></div>`).join('');
   const previous=prev&&a.category==='strength'?`<details class="set-reference"><summary>上次记录</summary><p class="small muted">${esc(weightReference(a,state).text)}</p></details>`:'';
   return `<form id="${esc(formId)}" data-set-form data-item="${item.id}">
-    <div class="set-compact-fields">${weightRow}
-    ${setQuantityHTML(unit,unit==='reps'?repsPrefill||'':'')}
-    <label class="set-side">侧别<select name="side" aria-label="动作侧别"><option value="">未选</option><option value="bilateral">双侧</option><option value="unilateral">单侧</option></select></label></div>
+    <div class="set-entry-grid">
+      <label class="set-entry-weight">重量（kg）<input name="loadKg" data-set-load type="number" min="0" max="500" step="0.1" inputmode="decimal" placeholder="可选" value="${prev?.loadKg??''}"></label>
+      <label class="set-entry-count">数量<input name="quantity" type="number" min="1" max="${unit==='seconds'?7200:1000}" inputmode="numeric" value="${unit==='reps'?repsPrefill||'':''}"></label>
+      ${choiceGroup('doseUnit','单位',{reps:'次',seconds:'秒'},unit,{className:'set-entry-unit'})}
+      <label class="set-entry-basis">重量口径<select name="loadBasis">${Object.entries(LOAD_BASES).map(([v,l])=>`<option value="${v}" ${v===(prev?.loadBasis||'unknown')?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label class="set-entry-side">侧别<select name="side" aria-label="动作侧别"><option value="">未选</option><option value="bilateral">双侧</option><option value="unilateral">单侧</option></select></label>
+    </div>
     ${groupControls}
     ${controls}
   </form>${sets?`<div class="set-history">${sets}</div>`:''}${previousRows?`<details class="set-reference"><summary>上次组次</summary>${previousRows}</details>`:previous}`;

@@ -227,3 +227,14 @@ input[type=radio]{width:17px;height:17px;accent-color:var(--accent);margin:0;fle
 .set-record-row .set-line{flex:1;min-width:0;border:0}
 .set-record-row .set-reuse{flex:none;min-height:40px;padding:6px 10px;font-size:12px}
 .set-record-row>span{flex:1}
+
+/* 每种动作均可记录额外重量，输入项使用明确网格以适配手机浏览器。 */
+.set-entry-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(96px,1.2fr);gap:10px 8px;align-items:end}
+.set-entry-grid label,.set-entry-grid legend{font-size:12px;color:var(--muted)}
+.set-entry-grid input,.set-entry-grid select{width:100%;min-width:0;padding-inline:8px}
+.set-entry-grid .set-entry-basis{grid-column:span 2}
+.set-entry-grid .set-entry-unit{min-width:0}
+.set-entry-grid .inline-choice-options{gap:4px}
+.set-entry-grid .inline-choice-item span{padding-inline:4px}
+.set-save-actions .primary{min-width:0;width:auto}
+@media(max-width:350px){.set-entry-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(84px,1.1fr)}}
