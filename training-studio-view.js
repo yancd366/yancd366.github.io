@@ -1,9 +1,9 @@
 import{esc,icon}from'./ui.js';
 import{freeCandidates}from'./free-training.js';
-import{studioCaution,studioRecordBlock,studioGroupFor,studioGroupRounds,studioSeriesSteps}from'./training-studio.js';
+import{studioCaution,studioRecordBlock,studioGroupFor,studioGroupRounds}from'./training-studio.js';
 import{FREE_SORTS}from'./activity-history.js';
 import{exerciseLogForm,timedCard,recordedSetsHTML,activityName}from'./experience.js';
-import{setsText}from'./training.js';
+import{setsText,recordedSetGroups}from'./training.js';
 export function studioCandidatesHTML(state){
   const plan=state.draft,rows=freeCandidates(state),selected=new Set(plan.studioSelected||[]);
   const name=String(plan.freeConfig.search||'').trim();
@@ -28,7 +28,6 @@ function studioGroupControls(plan,item){
   const {complete}=studioGroupRounds(plan,group);
   return `<div class="studio-group-inline"><span>超级组 · 已完成 ${complete} 轮</span><button type="button" class="secondary" data-studio-next="${esc(item.id)}">下一动作</button></div>`;
  }
- const stages=studioSeriesSteps(item).length;
  const pressed=kind=>!group&&(series?.kind||'')===kind;
  return `<fieldset class="studio-group-mode">
   <legend class="sr-only">组型</legend>
@@ -38,8 +37,7 @@ function studioGroupControls(plan,item){
    <button type="button" class="secondary" data-studio-series="${esc(item.id)}" data-kind="descending" aria-pressed="${pressed('descending')}">递减组</button>
    <button type="button" class="secondary" data-studio-superset="${esc(item.id)}">超级组</button>
   </div>
- </fieldset>
- ${series?`<div class="studio-series-round"><span>第 ${series.round} 轮 · 已记 ${stages} 段</span><button type="button" class="secondary" data-studio-series-finish="${esc(item.id)}" ${stages<2?'disabled':''}>完成本轮</button></div>`:''}`;
+ </fieldset>`;
 }
 function handGuide(item){
  return item.customName?'<p class="small muted">自建动作可在动作库中补充做法。</p>':'';
@@ -47,7 +45,7 @@ function handGuide(item){
 export function studioWorkoutHTML(state,links,historyHTML){
  const p=state.draft,c=p.freeConfig,open=p.studioOpenId,done=p.items.filter(i=>i.studioDoneAt),recorded=p.items.filter(i=>i.actualSetDetails?.length);
  const card=i=>{const expanded=open===i.id,name=activityName(i),warn=studioCaution(p,i,state.profile,state.assessments),blocked=studioRecordBlock(p,i,state.profile,state.assessments),group=studioGroupFor(p,i),groupControls=studioGroupControls(p,i);
-  return `<article class="studio-item ${i.studioDoneAt?'done':''} ${expanded?'expanded':''}"><button class="studio-item-head" data-studio-open="${esc(i.id)}" aria-expanded="${expanded}"><span>${i.studioDoneAt?icon('check'):icon('strength')}</span><strong>${esc(name)}</strong><small>${i.studioDoneAt?'已练完':i.actualSetDetails?.length?`已记 ${i.actualSetDetails.length} 条`:'待记录'}${group?' · 超级组':''}</small></button>${expanded?`<div class="studio-item-body free-active">${warn?.safety&&!p.pausedForDiscomfort?`<p class="notice error">${esc(warn.text)}</p>`:''}${blocked&&!p.pausedForDiscomfort?`<button class="secondary full" data-studio-ack="${esc(i.id)}">我只补记已经完成的事实</button>`:''}${!blocked?`${!warn&&['mobility','recovery','cardio'].includes(i.activitySnapshot.category)?timedCard(i,state,{groupControls}):exerciseLogForm(i,state,{groupControls})}`:recordedSetsHTML(i,{editable:true})}<div class="studio-item-actions">${!p.pausedForDiscomfort?`<button class="secondary" data-studio-done="${esc(i.id)}">练完这个动作 ${icon('check')}</button>`:''}${i.activityId?`<button class="secondary studio-guide" data-detail="${esc(i.activityId)}">查看做法 ${icon('chevron')}</button>`:''}</div>${!i.activityId?handGuide(i):''}${group?`<div class="studio-series-round"><button class="secondary" data-studio-finish-group="${esc(group.id)}">超级组练完了</button></div>`:''}<details class="studio-more"><summary>历史与管理</summary>${i.previousSetDetails?.length?`<p class="small muted">复练参考 · ${esc(setsText(i.previousSetDetails))}</p>`:''}${i.activityId?historyHTML(state,i.activityId):''}${i.activityId?`<button class="text-button" data-detail="${esc(i.activityId)}">查看做法与部位</button>${links(state,i.activityId)}`:''}<div class="free-set-delete">${!i.actualSetDetails?.length?`<button class="text-button" data-free-remove="${esc(i.id)}">移出未练动作</button>`:''}${group?`<button class="text-button" data-studio-ungroup="${esc(group.id)}">拆开组合（保留记录）</button>`:''}</div></details></div>`:''}</article>`;};
+  return `<article class="studio-item ${i.studioDoneAt?'done':''} ${expanded?'expanded':''}"><button class="studio-item-head" data-studio-open="${esc(i.id)}" aria-expanded="${expanded}"><span>${i.studioDoneAt?icon('check'):icon('strength')}</span><strong>${esc(name)}</strong><small>${i.studioDoneAt?'已练完':i.actualSetDetails?.length?`已记 ${recordedSetGroups(i.actualSetDetails).length} 组`:'待记录'}${group?' · 超级组':''}</small></button>${expanded?`<div class="studio-item-body free-active">${warn?.safety&&!p.pausedForDiscomfort?`<p class="notice error">${esc(warn.text)}</p>`:''}${blocked&&!p.pausedForDiscomfort?`<button class="secondary full" data-studio-ack="${esc(i.id)}">我只补记已经完成的事实</button>`:''}${!blocked?`${!i.studioSeries&&!warn&&['mobility','recovery','cardio'].includes(i.activitySnapshot.category)?timedCard(i,state,{groupControls}):exerciseLogForm(i,state,{groupControls})}`:recordedSetsHTML(i,{editable:true})}<div class="studio-item-actions">${!p.pausedForDiscomfort?`<button class="secondary" data-studio-done="${esc(i.id)}">练完这个动作 ${icon('check')}</button>`:''}${i.activityId?`<button class="secondary studio-guide" data-detail="${esc(i.activityId)}">查看做法 ${icon('chevron')}</button>`:''}</div>${!i.activityId?handGuide(i):''}${group?`<div class="studio-series-round"><button class="secondary" data-studio-finish-group="${esc(group.id)}">超级组练完了</button></div>`:''}<details class="studio-more"><summary>历史与管理</summary>${i.previousSetDetails?.length?`<p class="small muted">复练参考 · ${esc(setsText(i.previousSetDetails))}</p>`:''}${i.activityId?historyHTML(state,i.activityId):''}${i.activityId?`<button class="text-button" data-detail="${esc(i.activityId)}">查看做法与部位</button>${links(state,i.activityId)}`:''}<div class="free-set-delete">${!i.actualSetDetails?.length?`<button class="text-button" data-free-remove="${esc(i.id)}">移出未练动作</button>`:''}${group?`<button class="text-button" data-studio-ungroup="${esc(group.id)}">拆开组合（保留记录）</button>`:''}</div></details></div>`:''}</article>`;};
  const active=p.items.filter(i=>!i.studioDoneAt||i.id===open),completed=done.filter(i=>i.id!==open);
  return `<section class="training-studio">
   ${p.pausedForDiscomfort?'<p class="notice error">本次已出现不舒服，请结束并保留已记录内容。</p>':''}

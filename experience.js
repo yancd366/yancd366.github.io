@@ -8,13 +8,19 @@ import { USES } from './activity-uses.js';
 import {reviewDraft} from './activity-review.js';
 import {EXTRA_REGIONS} from './activity-regions.js';
 import { SELF_CHECK_TASKS, SELF_CHECK_RESULTS, STOP_RULE, selfCheckHistory, resultText } from './self-check.js';
-import { LOAD_BASES,FEELINGS,SET_GROUP_KINDS,setsText,weightReference,lastLoad,isTimed,timeTarget } from './training.js';
+import { LOAD_BASES,FEELINGS,SET_GROUP_KINDS,setsText,weightReference,lastLoad,isTimed,timeTarget,recordedSetGroups,seriesInputFromSets } from './training.js';
 import { abilityDimensions,abilitySignals,abilitySides,abilityAreas,abilityUses,abilitySources,activeAssessments,abilityGroup,allowedUses } from './abilities.js';
 export const activityName=i=>i.activitySnapshot?.name||activities.find(a=>a.id===i.activityId)?.name||i.customName||'未命名动作';
-export function recordedSetsHTML(item,{editable=false}={}){
+export function recordedSetsHTML(item,{editable=false,reuseFor=null}={}){
   const stages=new Map();
-  return (item.actualSetDetails||[]).map((set,n)=>{
-    let label=`第 ${n+1} 组`;
+  return recordedSetGroups(item.actualSetDetails||[]).map((group,number)=>{
+    const set=group.sets[0],n=group.index;
+    const reuse=editable?`data-reuse-set="${esc(item.id)}"`:reuseFor?`data-reuse-previous="${esc(reuseFor)}"`:'';
+    const reuseButton=reuse?`<button type="button" class="secondary set-reuse" ${reuse} data-index="${n}">复用</button>`:'';
+    if(set.studioBatchId){
+      return `<div class="set-record-row set-batch-record"><details class="set-batch-details"><summary>第 ${number+1} 组 · ${esc(SET_GROUP_KINDS[set.studioGroupKind])} · ${group.sets.length} 段</summary>${group.sets.map((row,index)=>`<p class="small">第 ${index+1} 段 · ${esc(setsText([row]))}</p>`).join('')}<p class="small muted">${esc([LOAD_BASES[set.loadBasis],set.side==='bilateral'?'双侧':set.side==='unilateral'?'单侧':'',FEELINGS[set.feeling]].filter(Boolean).join(' · '))}</p>${editable?`<button type="button" class="secondary" data-edit-recorded-set="${esc(item.id)}" data-index="${n}">编辑整组</button>`:''}</details>${reuseButton}</div>`;
+    }
+    let label=`第 ${number+1} 组`;
     if(set.studioGroupId){
       const key=`${set.studioGroupId}:${set.studioRound}`,stage=(stages.get(key)||0)+1;
       stages.set(key,stage);
@@ -23,7 +29,7 @@ export function recordedSetsHTML(item,{editable=false}={}){
     }
     const detail=[set.loadKg!=null?LOAD_BASES[set.loadBasis]||'重量口径未注明':'',FEELINGS[set.feeling]].filter(Boolean).join(' · ');
     const facts=`<span>${esc(label)}</span><strong>${esc(setsText([set])||FEELINGS[set.feeling]||'')}</strong>${detail?`<small>${esc(detail)}</small>`:''}`;
-    return editable?`<div class="set-record-row"><button type="button" class="set-line set-line-editable" data-edit-recorded-set="${esc(item.id)}" data-index="${n}">${facts}${icon('chevron')}</button><button type="button" class="secondary set-reuse" data-reuse-set="${esc(item.id)}" data-index="${n}">复用</button></div>`:`<div class="set-line">${facts}</div>`;
+    return editable?`<div class="set-record-row"><button type="button" class="set-line set-line-editable" data-edit-recorded-set="${esc(item.id)}" data-index="${n}">${facts}${icon('chevron')}</button>${reuseButton}</div>`:reuseFor?`<div class="set-record-row"><div class="set-line">${facts}</div>${reuseButton}</div>`:`<div class="set-line">${facts}</div>`;
   }).join('');
 }
 const feelingIcons={easy:'feelingEasy',right:'feelingRight',hard:'feelingHard',discomfort:'feelingDiscomfort'};
@@ -67,7 +73,28 @@ export function editRecordedSetHTML(item,index){
     <details class="recorded-set-delete"><summary class="secondary full danger">删除该组</summary><button class="secondary full danger" type="button" data-action="delete-recorded-set">确认删除</button></details>
   </form>`;
 }
+export function seriesFieldsHTML(input){
+  return `<div class="series-column-head"><span>重量 kg</span><span>数量</span><span>单位</span><button class="secondary series-add" type="button" data-series-add aria-label="增加一段">${icon('plus')}</button></div>
+    <div class="series-dose-rows">${input.rows.map((row,index)=>`<div class="series-dose-row" data-series-row>
+      <input name="seriesLoad_${index}" type="number" min="0" max="500" step="0.1" inputmode="decimal" aria-label="第 ${index+1} 段重量，公斤" value="${esc(row.loadKg)}" required>
+      <input name="seriesQuantity_${index}" type="number" min="1" max="${row.unit==='seconds'?7200:1000}" inputmode="numeric" aria-label="第 ${index+1} 段数量" value="${esc(row.quantity)}" required>
+      <select name="seriesUnit_${index}" aria-label="第 ${index+1} 段单位"><option value="reps" ${row.unit==='reps'?'selected':''}>次</option><option value="seconds" ${row.unit==='seconds'?'selected':''}>秒</option></select>
+      <button class="secondary series-remove" type="button" data-series-remove="${index}" aria-label="删除第 ${index+1} 段" ${input.rows.length<=2?'disabled':''}>−</button>
+    </div>`).join('')}</div>
+    <div class="series-common"><label>重量口径<select name="loadBasis">${Object.entries(LOAD_BASES).map(([value,label])=>`<option value="${value}" ${value===input.loadBasis?'selected':''}>${label}</option>`).join('')}</select></label><label>侧别<select name="side"><option value="">未选</option><option value="bilateral" ${input.side==='bilateral'?'selected':''}>双侧</option><option value="unilateral" ${input.side==='unilateral'?'selected':''}>单侧</option></select></label></div>`;
+}
+function seriesLogForm(item,state,{formId,groupControls,showHistory}){
+  const input=item.studioSeriesInput||seriesInputFromSets();
+  const latest=item.activityId&&[...state.sessions].sort((a,b)=>new Date(b.endedAt)-new Date(a.endedAt)).flatMap(session=>session.items.filter(row=>row.activityId===item.activityId&&row.status==='completed')).find(row=>row.actualSetDetails?.length);
+  return `<form id="${esc(formId)}" data-series-form data-item="${esc(item.id)}">${groupControls}<div class="series-fields">${seriesFieldsHTML(input)}</div>${setFeelingHTML('',input.feeling)}<div class="set-save-actions"><button class="primary" type="submit">保存整组 · ${input.rows.length} 段 ${icon('check')}</button><button class="secondary set-reset" type="reset" aria-label="重置输入">${icon('refresh')}</button></div></form>${showHistory?`<div class="set-history">${recordedSetsHTML(item,{editable:true})}</div>`:''}${latest?`<details class="set-reference"><summary>上次组次</summary>${recordedSetsHTML(latest,{reuseFor:item.id})}</details>`:''}`;
+}
+export function editRecordedBatchHTML(item,index){
+  const group=recordedSetGroups(item.actualSetDetails).find(group=>group.index===index);
+  const input=seriesInputFromSets(group.sets);input.feeling=group.sets[0].feeling||'';
+  return `<form id="series-edit-form" data-series-edit><p class="small muted">${esc(activityName(item))} · ${esc(SET_GROUP_KINDS[group.sets[0].studioGroupKind])}</p><div class="series-fields">${seriesFieldsHTML(input)}</div>${setFeelingHTML('',input.feeling)}<button class="primary full" type="submit">保存修改</button><details class="recorded-set-delete"><summary class="secondary full danger">删除整组</summary><button class="secondary full danger" type="button" data-action="delete-recorded-batch">确认删除整组</button></details></form>`;
+}
 export function exerciseLogForm(item,state,{formId='set-form',deferControls=false,showHistory=true,groupControls=''}={}){
+  if(item.studioSeries)return seriesLogForm(item,state,{formId,groupControls,showHistory});
   const a=activities.find(a=>a.id===item.activityId)||{...item.activitySnapshot,id:item.activityId||item.id,equipment:item.activitySnapshot?.equipment||[]};
   const prev=lastLoad(a,state);
   const repsPrefill=prev?.reps??Number(String(item.prescription?.reps||'').match(/\d+/)?.[0])??'';
@@ -77,7 +104,7 @@ export function exerciseLogForm(item,state,{formId='set-form',deferControls=fals
   const controls=deferControls?'':`${setFeelingHTML()}<div class="set-save-actions"><button class="primary" type="submit">保存本组 ${icon('check')}</button><button class="secondary set-reset" type="reset" aria-label="重置输入" title="重置输入">${icon('refresh')}</button></div>`;
   const sets=showHistory?recordedSetsHTML(item,{editable:true}):'';
   const latest=item.activityId&&[...state.sessions].sort((x,y)=>new Date(y.endedAt)-new Date(x.endedAt)).flatMap(session=>session.items.filter(row=>row.activityId===item.activityId&&row.status==='completed')).find(row=>row.actualSetDetails?.length);
-  const previousRows=(latest?.actualSetDetails||[]).map((set,n)=>`<div class="set-record-row"><span class="small muted">上次第 ${n+1} 组 · ${esc(setsText([set]))}</span><button type="button" class="secondary set-reuse" data-reuse-previous="${esc(item.id)}" data-index="${n}">复用</button></div>`).join('');
+  const previousRows=latest?recordedSetsHTML(latest,{reuseFor:item.id}):'';
   const previous=prev&&a.category==='strength'?`<details class="set-reference"><summary>上次记录</summary><p class="small muted">${esc(weightReference(a,state).text)}</p></details>`:'';
   return `<form id="${esc(formId)}" data-set-form data-item="${item.id}">
     <div class="set-entry-grid">

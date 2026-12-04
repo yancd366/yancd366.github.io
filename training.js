@@ -17,6 +17,7 @@ export function validateSets(sets) {
     if (x.phase!=null && !['warmup','main','cooldown'].includes(x.phase)) throw new Error('组次用途无效。');
     if(x.studioGroupId!=null&&(typeof x.studioGroupId!=='string'||!/^[-_a-zA-Z0-9:.]{1,150}$/.test(x.studioGroupId)||!Number.isInteger(x.studioRound)||x.studioRound<1||x.studioRound>30)||x.studioRound!=null&&x.studioGroupId==null)throw Error('组合轮次格式无效。');
     if(x.studioGroupKind!=null&&(!x.studioGroupId||!Object.hasOwn(SET_GROUP_KINDS,x.studioGroupKind)))throw Error('组型格式无效。');
+    if(x.studioBatchId!=null&&(typeof x.studioBatchId!=='string'||!/^[-_a-zA-Z0-9:.]{1,150}$/.test(x.studioBatchId)||!['ascending','descending'].includes(x.studioGroupKind)))throw Error('整组记录格式无效。');
   }
   return sets;
 }
@@ -30,6 +31,48 @@ export function changeRecordedSet(item,index,updates=null){
   if(!Number.isInteger(index)||!sets[index])throw Error('找不到这一组。');
   if(updates)sets[index]={...sets[index],...updates};
   else sets.splice(index,1);
+  Object.assign(item,setSummary(sets));
+  item.status=sets.length?'completed':'pending';
+  if(!sets.length)delete item.studioDoneAt;
+}
+export function recordedSetGroups(sets=[]){
+  const groups=[],batches=new Map();
+  sets.forEach((set,index)=>{
+    let group=set.studioBatchId&&batches.get(set.studioBatchId);
+    if(!group){group={index,indices:[],sets:[]};groups.push(group);if(set.studioBatchId)batches.set(set.studioBatchId,group);}
+    group.indices.push(index);group.sets.push(set);
+  });
+  return groups;
+}
+export function seriesInputFromSets(sets=[]){
+  const rows=sets.map(set=>({loadKg:String(set.loadKg??''),quantity:String(set.seconds??set.reps??''),unit:set.seconds!=null?'seconds':'reps'}));
+  while(rows.length<2)rows.push({loadKg:'',quantity:'',unit:rows[0]?.unit||'reps'});
+  return {rows,loadBasis:sets[0]?.loadBasis||'unknown',side:sets[0]?.side||'',feeling:''};
+}
+export function validateSeriesInput(input){
+  if(!input||!Array.isArray(input.rows)||input.rows.length<2||input.rows.length>30)throw Error('整组需要 2～30 段。');
+  if(!Object.hasOwn(LOAD_BASES,input.loadBasis)||!['','bilateral','unilateral'].includes(input.side)||input.feeling!==''&&!Object.hasOwn(FEELINGS,input.feeling))throw Error('整组公共参数无效。');
+  for(const row of input.rows)if(!row||!['reps','seconds'].includes(row.unit)||typeof row.loadKg!=='string'||typeof row.quantity!=='string'||row.loadKg.length>50||row.quantity.length>50)throw Error('分段输入格式无效。');
+  return input;
+}
+export function buildSeriesSets(input){
+  validateSeriesInput(input);
+  const sets=input.rows.map((row,index)=>{
+    if(!row.loadKg.trim()||!row.quantity.trim())throw Error(`请填写第 ${index+1} 段的重量和数量，或删去多余行。`);
+    return {loadKg:Number(row.loadKg),reps:row.unit==='reps'?Number(row.quantity):null,seconds:row.unit==='seconds'?Number(row.quantity):null,loadBasis:input.loadBasis,side:input.side||undefined,feeling:input.feeling};
+  });
+  return validateSets(sets);
+}
+export function replaceRecordedBatch(item,batchId,updates){
+  const old=item.actualSetDetails||[],first=old.find(set=>set.studioBatchId===batchId);
+  if(!first)throw Error('找不到这一组。');
+  const replacement=updates?buildSeriesSets(updates).map(set=>({...first,...set})):[];
+  let inserted=false;
+  const sets=old.flatMap(set=>{
+    if(set.studioBatchId!==batchId)return [set];
+    if(inserted)return [];
+    inserted=true;return replacement;
+  });
   Object.assign(item,setSummary(sets));
   item.status=sets.length?'completed':'pending';
   if(!sets.length)delete item.studioDoneAt;

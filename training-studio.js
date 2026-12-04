@@ -4,7 +4,7 @@ import {uid,manualEligible} from './domain.js';
 import {safetyBlock,safetyContext,activityAllowedByPain} from './safety.js';
 import {abilityBlock} from './abilities.js';
 import {createFreeWorkout,selectFreeActivity} from './free-training.js';
-import {SET_GROUP_KINDS} from './training.js';
+import {SET_GROUP_KINDS,buildSeriesSets,setSummary,validateSeriesInput} from './training.js';
 
 const singleSeriesKinds=['ascending','descending'];
 export function createStudio(config,profile,assessments=[],now=new Date()){
@@ -58,6 +58,22 @@ export function finishStudioSeriesRound(plan,itemId){
  const item=plan.items.find(candidate=>candidate.id===itemId);
  if(!item?.studioSeries||studioSeriesSteps(item).length<2)throw Error('保存至少两段后再完成本轮。');
  item.studioSeries.round+=1;
+}
+export function recordStudioSeries(plan,itemId,input){
+ const item=plan.items.find(candidate=>candidate.id===itemId);
+ if(!item?.studioSeries||plan.studioVersion!==1||studioGroupFor(plan,item))throw Error('请先选择递增组或递减组。');
+ if(plan.pausedForDiscomfort)throw Error('本次训练已暂停，请先保存记录。');
+ const series=item.studioSeries;
+ const previous=item.actualSetDetails||[];
+ const round=Math.max(series.round,...previous.filter(set=>set.studioGroupId===series.id).map(set=>set.studioRound+1));
+ const metadata={...studioSetMetadata(plan,item),studioRound:round,studioBatchId:uid()};
+ const sets=buildSeriesSets(input).map(set=>({...set,...metadata}));
+ const summary=setSummary([...previous,...sets]);
+ Object.assign(item,summary,{status:'completed'});
+ delete item.studioDoneAt;
+ series.round=Math.min(30,round+1);
+ item.studioSeriesInput={...input,feeling:'',rows:input.rows.map(row=>({...row,loadKg:'',quantity:''}))};
+ return sets;
 }
 export function studioSetMetadata(plan,item){
  const phase=item.studioPhaseConfirmed?{phase:item.role}:{};
@@ -119,6 +135,7 @@ export function validateStudioShape(plan){
   if(i.studioDoneAt!=null&&!Number.isFinite(Date.parse(i.studioDoneAt)))throw Error('动作完成日期无效。');
   const series=i.studioSeries;
   if(series!=null&&(!/^[-_a-zA-Z0-9:.]{1,150}$/.test(series.id||'')||!singleSeriesKinds.includes(series.kind)||!Number.isInteger(series.round)||series.round<1||series.round>30||members.has(i.id)))throw Error('组型状态无效。');
+  if(i.studioSeriesInput!=null)validateSeriesInput(i.studioSeriesInput);
  }
 }
 // Keep new recorder drafts out of the legacy draft slot: old versions assume every free item has a catalogue ID.

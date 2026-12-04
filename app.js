@@ -11,13 +11,13 @@ import { esc, icon, badge, dateText, elapsedText, choiceGroup } from './ui.js';
 import { buildIntakeInput, validateIntake, buildPlanInput, validatePlan, buildLogInput, validateLog, logToRecords, setsText, parseSetsText, setSummary } from './ai.js';
 import { normalizeStore,parseBackup,mergeBackup,sanitizeForExport,rawBackupText } from './storage.js';
 import { directConfig, directConsentId, providerHost, directMessages, callDirect, allowedBase, AINetworkError, proxyPossible, organizeModel, ORGANIZE_MODELS } from './ai-direct.js';
-import { validateSets, changeRecordedSet, restDefault, isTimed, timeTarget } from './training.js';
+import { validateSets, changeRecordedSet, seriesInputFromSets, replaceRecordedBatch, restDefault, isTimed, timeTarget } from './training.js';
 import { safetyBlock, textMentionsLimits, preservePainContext } from './safety.js';
 import { abilityEntry, abilityBlock, allowedUses, buildAbilityIntakeInput, validateAbilityIntake, abilityRecords, redFlagCheck } from './abilities.js';
 import { captureEntry, captureHasEvidence, captureEvidence, splitSharedText, buildKnowledgeImportInput, validateKnowledgeImport, applyKnowledgeCard, saveManualVideoSummary, saveLinkBookmark, deleteKnowledge, capturePlatforms, CONTENT_TYPES, PLAN_POINT_KINDS } from './knowledge.js';
 import { allowedIngestBase,ingestConfig,ingestConfigFor,ingestRoutes,anyIngestConfigured,nextIngestSettings,INGEST_ROUTES,supportedAutoCapture,preferVideoIngest,submitIngest,readIngestJob,applyIngestResult,readActionFrame,readImageEvidence } from './ingest.js';
 import { saveImage,readImage,setMediaScope } from './media-store.js';
-import { exerciseLogForm,sessionEditForm,editRecordedSetHTML,assessmentForm,abilityIntakeForm,abilityConfirmForm,methodConfirmForm,digestConfirmForm,activityFields,activityIntakeForm,selfCheckTaskForm,selfCheckSummaryForm,activityName } from './experience.js';
+import { exerciseLogForm,sessionEditForm,editRecordedSetHTML,editRecordedBatchHTML,seriesFieldsHTML,assessmentForm,abilityIntakeForm,abilityConfirmForm,methodConfirmForm,digestConfirmForm,activityFields,activityIntakeForm,selfCheckTaskForm,selfCheckSummaryForm,activityName } from './experience.js';
 import { SELF_CHECK_TASKS, selfCheckRecords } from './self-check.js';
 import { syncPersonalActivities,createPersonalActivity,updatePersonalActivity,setActivityPlanning,archivePersonalActivity,deletePersonalActivity,addToDraft,buildActivityIntakeInput,validateActivityIntake,PLANNING_USES } from './personal-activities.js';
 import { buildDigestInput,validateDigest,applyDigest,setTopicPlanning,deleteTopicCard } from './digest.js';
@@ -50,7 +50,7 @@ import {scenesHTML,sceneEditorHTML,sceneSelectedHTML,readSceneForm,sceneProposal
 import {buildSceneAIInput,validateSceneAI} from './scene-ai.js';
 import {buildActionDiscoveryInput,webActionSource,webActionIntakeInput,saveWebActionSource} from './action-discovery.js';
 import {actionSearchForm,actionDiscoveryHTML,actionSourceForm} from './action-discovery-view.js';
-import {createStudio,upgradeStudio,pickStudioActivity,openStudioItem,markStudioDone,studioSetMetadata,studioRecordBlock,acknowledgeStudioItem,toggleStudioSelection,addStudioSelection,nextStudioGroupItem,finishStudioGroup,ungroupStudio,repeatSession,addStudioCustom,studioDataForStorage,studioGroupFor,studioGroupRounds,setStudioSeries,finishStudioSeriesRound,addStudioSuperset} from './training-studio.js';
+import {createStudio,upgradeStudio,pickStudioActivity,openStudioItem,markStudioDone,studioSetMetadata,studioRecordBlock,acknowledgeStudioItem,toggleStudioSelection,addStudioSelection,nextStudioGroupItem,finishStudioGroup,ungroupStudio,repeatSession,addStudioCustom,studioDataForStorage,studioGroupFor,studioGroupRounds,setStudioSeries,recordStudioSeries,addStudioSuperset} from './training-studio.js';
 import {studioCandidatesHTML,studioSupersetForm} from './training-studio-view.js';
 import {durationAt} from './training-duration.js';
 import {logConfirmationHTML} from './training-log-view.js';
@@ -292,12 +292,25 @@ document.addEventListener('change',event=>{
   form.elements.namedItem('quantity').value='';
   syncSetMeasurement(form);
 });
+for(const type of ['input','change'])document.addEventListener(type,event=>{
+  const form=event.target.form;
+  if(!form?.hasAttribute('data-series-form'))return;
+  try{persistSeriesInput(form);}catch(error){toast(error.message);}
+});
 document.addEventListener('reset',event=>{
+  const form=event.target;
+  if(form.hasAttribute('data-series-form')){
+    event.preventDefault();const input=readSeriesInput(form);
+    input.rows=input.rows.map(row=>({...row,loadKg:'',quantity:''}));input.feeling='';
+    if(commit(s=>s.draft.items.find(item=>item.id===form.dataset.item).studioSeriesInput=input))render();
+    return;
+  }
   if(event.target.hasAttribute('data-set-form'))queueMicrotask(()=>syncSetMeasurement(event.target));
 });
 function canLeaveAction(){
   if(timer){toast('请先结束或取消当前计时。');return false;}
-  const forms=[...document.querySelectorAll('#app [data-set-form]')];
+  const forms=[...document.querySelectorAll('#app [data-set-form],#app [data-series-form]')];
+  if(forms.some(form=>form.hasAttribute('data-series-form')&&seriesHasValues(readSeriesInput(form)))){toast('本组输入还没有保存。请保存或重置输入。');return false;}
   if(forms.some(form=>form.dataset.initial!==JSON.stringify([...new FormData(form)]))){toast('本组输入还没有保存。请保存或重置输入。');return false;}
   return true;
 }
@@ -1017,6 +1030,65 @@ function readRecordedSet(form){
     seconds:form.has('legacySeconds')?number('legacySeconds'):unit==='seconds'?value:null,
     loadKg:number('loadKg'),loadBasis:form.get('loadBasis')||undefined,side:form.get('side')||undefined,feeling:form.get('feeling')};
 }
+function readSeriesInput(form){
+  return {rows:[...form.querySelectorAll('[data-series-row]')].map(row=>{
+    const fields=row.querySelectorAll('input,select');
+    return {loadKg:fields[0].value,quantity:fields[1].value,unit:fields[2].value};
+  }),loadBasis:form.elements.namedItem('loadBasis').value,side:form.elements.namedItem('side').value,feeling:form.elements.namedItem('feeling')?.value||''};
+}
+function seriesHasValues(input){return input.rows.some(row=>row.loadKg!==''||row.quantity!=='')||Boolean(input.feeling);}
+function persistSeriesInput(form){
+  const input=readSeriesInput(form);
+  return commit(s=>{
+    const item=s.draft?.items.find(item=>item.id===form.dataset.item);
+    if(!item?.studioSeries)throw Error('当前动作组型已变化，请刷新核对。');
+    item.studioSeriesInput=input;
+  });
+}
+function changeSeriesRows(form,removeIndex=null){
+  const input=readSeriesInput(form);
+  if(removeIndex==null){
+    if(input.rows.length>=30)throw Error('每组最多记录 30 段。');
+    input.rows.push({loadKg:'',quantity:'',unit:input.rows.at(-1).unit});
+  }else{
+    if(input.rows.length<=2)return;
+    if(!Number.isInteger(removeIndex)||!input.rows[removeIndex])throw Error('找不到这一段。');
+    input.rows.splice(removeIndex,1);
+  }
+  if(form.hasAttribute('data-series-edit')){
+    form.querySelector('.series-fields').innerHTML=seriesFieldsHTML(input);
+  }else if(commit(s=>s.draft.items.find(item=>item.id===form.dataset.item).studioSeriesInput=input)){
+    const scroll=window.scrollY;render();window.scrollTo(0,scroll);
+  }
+}
+function saveSeries(form){
+  const item=state.draft?.items.find(item=>item.id===form.dataset.item);
+  if(!item)return;
+  const block=studioRecordBlock(state.draft,item,state.profile,state.assessments);
+  if(block)throw Error(block);
+  const input=readSeriesInput(form);
+  if(commit(s=>{
+    recordStudioSeries(s.draft,item.id,input);
+    if(input.feeling==='discomfort')noteDiscomfort(s,s.draft.items.find(row=>row.id===item.id));
+  })){
+    if(input.feeling==='discomfort'){rest=null;paintRest();}else startRest(item);
+    if($('#sheet').open)$('#sheet').close();render();announceSetChange('整组已保存');
+  }
+}
+let pendingRecordedBatch=null;
+function updateRecordedBatch(input){
+  const target=pendingRecordedBatch;
+  if(!target)throw Error('请重新打开这一组。');
+  if(commit(s=>{
+    const item=s.draft?.items.find(item=>item.id===target.itemId);
+    const previous=item?.actualSetDetails?.filter(set=>set.studioBatchId===target.batchId);
+    if(s.draft?.id!==target.planId||JSON.stringify(previous)!==target.original)throw Error('这组已变化，请重新打开核对。');
+    replaceRecordedBatch(item,target.batchId,input);
+    if(input?.feeling==='discomfort'&&previous[0].feeling!=='discomfort')noteDiscomfort(s,item);
+  })){
+    pendingRecordedBatch=null;rest=null;paintRest();$('#sheet').close();render();announceSetChange(input?'整组已更新':'整组已删除');
+  }
+}
 function noteDiscomfort(state,item){
   state.draft.pausedForDiscomfort=true;
   state.observations.push({id:uid(),text:activityName(item)+'：本组出现不舒服',source:'self_report',createdAt:new Date().toISOString()});
@@ -1059,6 +1131,11 @@ function openRecordedSet(itemId,index){
   if(!canLeaveAction())return;
   const plan=state.draft,item=plan?.items.find(item=>item.id===itemId),set=item?.actualSetDetails?.[index];
   if(!set){toast('找不到这一组。');return;}
+  if(set.studioBatchId&&item.actualSetDetails.filter(row=>row.studioBatchId===set.studioBatchId).length>1){
+    const group=item.actualSetDetails.filter(row=>row.studioBatchId===set.studioBatchId);
+    pendingRecordedBatch={planId:plan.id,itemId,batchId:set.studioBatchId,original:JSON.stringify(group)};
+    showModal('编辑整组',editRecordedBatchHTML(item,index));return;
+  }
   pendingRecordedSet={planId:plan.id,itemId,index,original:JSON.stringify(set)};
   showModal('编辑组次',editRecordedSetHTML(item,index));
 }
@@ -1207,14 +1284,28 @@ document.addEventListener('click',e=>{
   if(el.dataset.repeatSession){if(!canLeaveAction())return;try{if(commit(s=>s.draft=repeatSession(s,el.dataset.repeatSession))){$('#sheet').close();navigate('today');}}catch(error){toast(error.message);}return;}
   if(el.dataset.manualVideoSummary){manualVideoSummaryDialog(el.dataset.manualVideoSummary);return;}
   if(el.dataset.copyVideoUrl){const capture=state.captures.find(c=>c.id===el.dataset.copyVideoUrl);if(!capture?.rawUrl)return toast('找不到原视频链接。');if(!navigator.clipboard?.writeText)return toast('当前浏览器不允许读取剪贴板，请从知识卡点“打开原视频”。');navigator.clipboard.writeText(capture.rawUrl).then(()=>toast('已复制原视频链接。')).catch(()=>toast('当前浏览器不允许读取剪贴板，请从知识卡点“打开原视频”。'));return;}
+  if(el.hasAttribute('data-series-add')||el.hasAttribute('data-series-remove')){
+    try{changeSeriesRows(el.closest('form'),el.hasAttribute('data-series-remove')?Number(el.dataset.seriesRemove):null);}catch(error){toast(error.message);}return;
+  }
   if(el.dataset.reuseSet||el.dataset.reusePrevious){
     const itemId=el.dataset.reuseSet||el.dataset.reusePrevious;
     const item=state.draft?.items.find(row=>row.id===itemId);
-    const form=document.querySelector(`[data-set-form][data-item="${CSS.escape(itemId)}"]`);
+    const form=document.querySelector(`[data-item="${CSS.escape(itemId)}"][data-set-form],[data-item="${CSS.escape(itemId)}"][data-series-form]`);
     if(!item||!form){toast('请先打开这个动作的记录表单。');return;}
     const latest=el.dataset.reusePrevious?[...state.sessions].sort((a,b)=>new Date(b.endedAt)-new Date(a.endedAt)).flatMap(session=>session.items.filter(row=>row.activityId===item.activityId&&row.status==='completed')).find(row=>row.actualSetDetails?.length):item;
     const set=latest?.actualSetDetails?.[Number(el.dataset.index)];
     if(!set)return;
+    if(set.studioBatchId||item.studioSeries){
+      const sets=set.studioBatchId?latest.actualSetDetails.filter(row=>row.studioBatchId===set.studioBatchId):[set];
+      if(studioGroupFor(state.draft,item)){toast('请先拆开当前超级组，再复用递增或递减组。');return;}
+      if(sets.some(row=>row.reps!=null&&row.seconds!=null)){toast('这条旧记录同时包含次数和秒数，请先核对。');return;}
+      if(commit(s=>{
+        const current=s.draft.items.find(row=>row.id===itemId);
+        if(set.studioBatchId)setStudioSeries(s.draft,itemId,set.studioGroupKind);
+        current.studioSeriesInput=seriesInputFromSets(sets);
+      }))render();
+      return;
+    }
     const weight=form.elements.namedItem('loadKg'),basis=form.elements.namedItem('loadBasis'),side=form.elements.namedItem('side');
     if(weight)weight.value=set.loadKg??'';
     if(basis)basis.value=set.loadBasis||'unknown';
@@ -1229,19 +1320,27 @@ document.addEventListener('click',e=>{
     return;
   }
   if(el.dataset.editRecordedSet){openRecordedSet(el.dataset.editRecordedSet,Number(el.dataset.index));return;}
-  if(el.dataset.studioSeries||el.dataset.studioSeriesFinish||el.dataset.studioSuperset){
+  if(el.dataset.studioSeries||el.dataset.studioSuperset){
     if(state.draft?.studioVersion!==1||state.draft.pausedForDiscomfort)return;
-    if((timer||el.dataset.studioSeriesFinish)&&!canLeaveAction())return;
-    const itemId=el.dataset.studioSeries||el.dataset.studioSeriesFinish||el.dataset.studioSuperset;
+    if(timer&&!canLeaveAction())return;
+    const itemId=el.dataset.studioSeries||el.dataset.studioSuperset;
     const item=state.draft.items.find(item=>item.id===itemId);
     if(!item)return;
     try{
+      const form=document.querySelector(`[data-series-form][data-item="${CSS.escape(itemId)}"]`);
+      const input=form?readSeriesInput(form):item.studioSeriesInput||seriesInputFromSets();
+      if((el.dataset.studioSuperset||!el.dataset.kind)&&form&&seriesHasValues(input)){toast('请先保存整组或重置输入。');return;}
       if(el.dataset.studioSuperset){showModal('组成超级组',studioSupersetForm(state,item));return;}
-      const finishing=Boolean(el.dataset.studioSeriesFinish);
-      if(commit(s=>{if(finishing)finishStudioSeriesRound(s.draft,itemId);else setStudioSeries(s.draft,itemId,el.dataset.kind);})){
-        if(finishing){startRest(item);render();}
-        else repaintTrainingAddition();
+      const ordinary=document.querySelector(`[data-set-form][data-item="${CSS.escape(itemId)}"]`);
+      if(!form&&ordinary&&el.dataset.kind){
+        const fields=new FormData(ordinary),set=readRecordedSet(fields);
+        input.rows[0]={loadKg:fields.get('loadKg')||'',quantity:fields.get('quantity')||'',unit:fields.get('doseUnit')||'reps'};
+        input.loadBasis=set.loadBasis||'unknown';input.side=set.side||'';input.feeling=set.feeling||'';
       }
+      if(commit(s=>{
+        setStudioSeries(s.draft,itemId,el.dataset.kind);
+        if(el.dataset.kind)s.draft.items.find(item=>item.id===itemId).studioSeriesInput=input;
+      })){if(el.dataset.kind||form)render();else repaintTrainingAddition();}
     }catch(error){toast(error.message);}
     return;
   }
@@ -1443,6 +1542,7 @@ document.addEventListener('click',e=>{
     }
     case 'confirm-discard':if(commit(s=>s.draft=null)){timer=null;paintTimer();rest=null;paintRest();$('#sheet').close();render();}break;
     case 'finish':finishDialog();break;
+    case 'delete-recorded-batch':try{updateRecordedBatch(null);}catch(error){toast(error.message);}break;
     case 'delete-recorded-set':try{updateRecordedSet(null);}catch(error){toast(error.message);}break;
     case 'ai-plan':aiState.text=$('#ai-text')?.value||'';if(ensureAI())withBusy(aiPlan,'plan');break;
     case 'generate-offline':$('#sheet').close();generateLocal();break;
@@ -1802,6 +1902,8 @@ document.addEventListener('submit',async e=>{
     }
     if(form.id==='import-confirm-form'){if(!importDraft)throw new Error('请重新选择备份。');const result=mergeBackup(state,importDraft.state,Boolean(f.get('profile')));await restoreMediaImages(importDraft.images);ok=commit(s=>Object.assign(s,result.state));if(ok){importDraft=null;toast('已合并 '+result.added+' 条记录及备份中的本机图片。');}}
     if(form.id==='manual-log-form'){const {sessions}=logToRecords([{date:f.get('date'),durationMinutes:f.get('minutes')===''?null:Number(f.get('minutes')),effort:null,feedback:f.get('note'),items:[{name:f.get('name').trim(),activityId:null,sets:[],note:f.get('note'),durationMinutes:null,distanceKm:null,confirmed:true}]}],'');ok=commit(s=>{s.sessions.push(...sessions);s.sessions.sort((a,b)=>new Date(a.endedAt)-new Date(b.endedAt));});}
+    if(form.id==='series-edit-form'){updateRecordedBatch(readSeriesInput(form));return;}
+    if(form.hasAttribute('data-series-form')){saveSeries(form);return;}
     if(form.id==='recorded-set-edit-form'){updateRecordedSet(readRecordedSet(f));return;}
     if(form.id==='studio-superset-form'){
       if(state.draft?.studioVersion!==1||state.draft.pausedForDiscomfort)throw Error('本次训练无法新增组合。');
@@ -1826,7 +1928,7 @@ document.addEventListener('submit',async e=>{
     if(form.id==='note-form'){ok=commit(s=>updateNote(s,form.dataset.activity,f.get('text').trim()));if(ok){detail(form.dataset.activity);render();toast('心得已保存，下次练习时会显示。');}return;}
     if(form.id==='finish-form'){
       const p=state.draft;if(!p)throw new Error('这次训练已经保存。');const itemFeedback=Object.fromEntries(p.items.map(i=>[i.id,f.get(`item_${i.id}`)||'']));const session=finishSession(p,{actualMinutes:f.get('actualMinutes'),...(f.has('actualPlace')?{actualPlace:f.get('actualPlace')}:{}),effort:f.get('effort'),feedback:f.get('feedback'),itemFeedback});
-      for(const i of session.items){const text=f.get(`sets_${i.id}`);if(i.status==='completed'&&text?.trim()&&text!==setsText(i.actualSetDetails||[])){const parsed=parseSetsText(text);const old=i.actualSetDetails||[];Object.assign(i,setSummary(parsed.map((x,n)=>({...x,loadBasis:old[n]?.loadBasis||'unknown',feeling:old[n]?.feeling||'',...(old[n]?.phase?{phase:old[n].phase}:{})}))));}}
+      for(const i of session.items){const text=f.get(`sets_${i.id}`);if(i.status==='completed'&&text?.trim()&&text!==setsText(i.actualSetDetails||[])){const parsed=parseSetsText(text);const old=i.actualSetDetails||[];Object.assign(i,setSummary(parsed.map((x,n)=>({...((parsed.length===i.actualSetDetails?.length)?i.actualSetDetails[n]:{}),...x,loadBasis:old[n]?.loadBasis||'unknown',feeling:old[n]?.feeling||'',...(old[n]?.phase?{phase:old[n].phase}:{})}))));}}
       ok=commit(s=>{if(s.sessions.some(x=>x.id===session.id))throw new Error('这次训练已经保存。');applySceneSession(s,session);s.sessions.push(session);if(p.templateId)markTemplateUsed(s,p.templateId);s.draft=null;for(const i of p.items){if(i.activityId&&f.get(`pin_${i.id}`)&&itemFeedback[i.id].trim()){const old=s.notes.find(n=>n.activityId===i.activityId)?.text;updateNote(s,i.activityId,[old,itemFeedback[i.id].trim()].filter(Boolean).join('\n'));}}});if(ok){timer=null;paintTimer();rest=null;paintRest();$('#sheet').close();navigate('records');toast('本次训练已记录。');}return;
     }
     if(form.id==='knowledge-form'){
@@ -1834,7 +1936,7 @@ document.addEventListener('submit',async e=>{
       ok=commit(s=>{const existing=s.knowledge.find(k=>k.id===form.dataset.id);const planPoints=(existing?.planPoints||[]).flatMap((p,n)=>f.get(`planKeep_${n}`)?[{...p,kind:f.get(`planKind_${n}`),text:String(f.get(`planText_${n}`)||'').trim()}]:[]).filter(p=>p.text);if(existing?.linkOnly){Object.assign(existing,{title:f.get('title').trim(),url,text:f.get('text').trim(),sourceTitle:f.get('sourceTitle').trim(),topics:normalizeTopics(f.get('topics')),updatedAt:new Date().toISOString()});return;}const k={useInPlanning:Boolean(f.get('useInPlanning')),title:f.get('title').trim(),url,text:f.get('text').trim(),sourceTitle:f.get('sourceTitle').trim(),activityIds:f.get('activityId')?[f.get('activityId')]:[],topics:normalizeTopics(f.get('topics')),contentType:CONTENT_TYPES[f.get('contentType')]?f.get('contentType'):null,planPoints,updatedAt:new Date().toISOString()};if(existing)Object.assign(existing,k);else s.knowledge.push({...k,id:uid(),status:'inbox',sourceKind:'self',createdAt:new Date().toISOString()});});
     }
     if(form.id==='observation-form'){if(!f.get('text').trim())throw new Error('写一点当前感受再保存。');ok=commit(s=>s.observations.push({id:uid(),text:f.get('text').trim(),source:'self_report',createdAt:new Date().toISOString()}));}
-    if(form.id==='session-form'){const existing=state.sessions.find(s=>s.id===form.dataset.id);const validated=finishSession({...existing.planSnapshot,items:existing.items},{actualMinutes:f.get('actualMinutes'),actualPlace:f.get('actualPlace'),effort:f.get('effort'),feedback:f.get('feedback')});const edits=existing.items.map(i=>{const text=f.get('sets_'+i.id),feedback=String(f.get('note_'+i.id)||'').trim();if(text===setsText(i.actualSetDetails||[]))return {id:i.id,feedback};const parsed=parseSetsText(text);return {id:i.id,feedback,...setSummary(parsed.map((x,n)=>({...x,loadBasis:i.actualSetDetails?.[n]?.loadBasis||'unknown',feeling:i.actualSetDetails?.[n]?.feeling||'',...(i.actualSetDetails?.[n]?.phase?{phase:i.actualSetDetails[n].phase}:{})})))};});ok=commit(s=>{const x=s.sessions.find(s=>s.id===form.dataset.id);x.editHistory=[...(x.editHistory||[]),{editedAt:new Date().toISOString(),actualMinutes:x.actualMinutes,effort:x.effort,feedback:x.feedback,items:structuredClone(x.items)}];Object.assign(x,{actualMinutes:validated.actualMinutes,actualPlace:validated.actualPlace,effort:validated.effort,feedback:validated.feedback,updatedAt:new Date().toISOString()});for(const edit of edits)Object.assign(x.items.find(i=>i.id===edit.id),edit);});}
+    if(form.id==='session-form'){const existing=state.sessions.find(s=>s.id===form.dataset.id);const validated=finishSession({...existing.planSnapshot,items:existing.items},{actualMinutes:f.get('actualMinutes'),actualPlace:f.get('actualPlace'),effort:f.get('effort'),feedback:f.get('feedback')});const edits=existing.items.map(i=>{const text=f.get('sets_'+i.id),feedback=String(f.get('note_'+i.id)||'').trim();if(text===setsText(i.actualSetDetails||[]))return {id:i.id,feedback};const parsed=parseSetsText(text);return {id:i.id,feedback,...setSummary(parsed.map((x,n)=>({...((parsed.length===i.actualSetDetails?.length)?i.actualSetDetails[n]:{}),...x,loadBasis:i.actualSetDetails?.[n]?.loadBasis||'unknown',feeling:i.actualSetDetails?.[n]?.feeling||'',...(i.actualSetDetails?.[n]?.phase?{phase:i.actualSetDetails[n].phase}:{})})))};});ok=commit(s=>{const x=s.sessions.find(s=>s.id===form.dataset.id);x.editHistory=[...(x.editHistory||[]),{editedAt:new Date().toISOString(),actualMinutes:x.actualMinutes,effort:x.effort,feedback:x.feedback,items:structuredClone(x.items)}];Object.assign(x,{actualMinutes:validated.actualMinutes,actualPlace:validated.actualPlace,effort:validated.effort,feedback:validated.feedback,updatedAt:new Date().toISOString()});for(const edit of edits)Object.assign(x.items.find(i=>i.id===edit.id),edit);});}
     if(ok){$('#sheet').close();render();toast('已保存。');}
   }catch(error){toast(error.message||'暂时无法保存，请检查填写内容。');}
 });
