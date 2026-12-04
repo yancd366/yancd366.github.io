@@ -50,7 +50,7 @@ import {scenesHTML,sceneEditorHTML,sceneSelectedHTML,readSceneForm,sceneProposal
 import {buildSceneAIInput,validateSceneAI} from './scene-ai.js';
 import {buildActionDiscoveryInput,webActionSource,webActionIntakeInput,saveWebActionSource} from './action-discovery.js';
 import {actionSearchForm,actionDiscoveryHTML,actionSourceForm} from './action-discovery-view.js';
-import {createStudio,upgradeStudio,pickStudioActivity,openStudioItem,markStudioDone,studioSetMetadata,studioRecordBlock,acknowledgeStudioItem,toggleStudioSelection,addStudioSelection,nextStudioGroupItem,finishStudioGroup,ungroupStudio,repeatSession,addStudioCustom,studioDataForStorage,studioGroupFor,studioGroupRounds,setStudioSeries,recordStudioSeries,addStudioSuperset} from './training-studio.js';
+import {createStudio,upgradeStudio,pickStudioActivity,toggleStudioItem,studioHasPendingInput,markStudioDone,studioSetMetadata,studioRecordBlock,acknowledgeStudioItem,toggleStudioSelection,addStudioSelection,nextStudioGroupItem,finishStudioGroup,ungroupStudio,repeatSession,addStudioCustom,studioDataForStorage,studioGroupFor,studioGroupRounds,setStudioSeries,recordStudioSeries,addStudioSuperset} from './training-studio.js';
 import {studioCandidatesHTML,studioSupersetForm} from './training-studio-view.js';
 import {durationAt} from './training-duration.js';
 import {logConfirmationHTML} from './training-log-view.js';
@@ -133,6 +133,12 @@ function render(){
   showOfflineStatus(offlineStatus);
   hydrateImages($('#app'));
   for(const form of document.querySelectorAll('#app form'))form.dataset.initial=JSON.stringify([...new FormData(form)]);
+  for(const form of document.querySelectorAll('#app [data-set-form]')){
+    const saved=state.draft?.items.find(item=>item.id===form.dataset.item)?.studioSetInput;
+    if(!saved)continue;
+    for(const [name,value] of Object.entries(saved)){const field=form.elements.namedItem(name);if(field)field.value=value;}
+    syncSetMeasurement(form);
+  }
   paintDwell();
   paintStudioFooter();
   window.dispatchEvent(new Event('xundong:ui-ready'));
@@ -305,11 +311,16 @@ document.addEventListener('reset',event=>{
     if(commit(s=>s.draft.items.find(item=>item.id===form.dataset.item).studioSeriesInput=input))render();
     return;
   }
-  if(event.target.hasAttribute('data-set-form'))queueMicrotask(()=>syncSetMeasurement(event.target));
+  if(event.target.hasAttribute('data-set-form')){
+    if(state.draft?.studioVersion===1&&state.draft.items.some(item=>item.id===form.dataset.item&&item.studioSetInput))commit(s=>{delete s.draft.items.find(item=>item.id===form.dataset.item).studioSetInput;});
+    queueMicrotask(()=>syncSetMeasurement(event.target));
+  }
 });
 function canLeaveAction(){
   if(timer){toast('请先结束或取消当前计时。');return false;}
   const forms=[...document.querySelectorAll('#app [data-set-form],#app [data-series-form]')];
+  const visible=new Set(forms.map(form=>form.dataset.item));
+  if(state.draft?.studioVersion===1&&state.draft.items.some(item=>!visible.has(item.id)&&studioHasPendingInput(item))){toast('还有动作的本组输入未保存，请展开后保存或重置。');return false;}
   if(forms.some(form=>form.hasAttribute('data-series-form')&&seriesHasValues(readSeriesInput(form)))){toast('本组输入还没有保存。请保存或重置输入。');return false;}
   if(forms.some(form=>form.dataset.initial!==JSON.stringify([...new FormData(form)]))){toast('本组输入还没有保存。请保存或重置输入。');return false;}
   return true;
@@ -1115,6 +1126,7 @@ function recordSet(id,set,{inSheet=false}={}){
     Object.assign(current,setSummary([...(current.actualSetDetails||[]),{...set,...metadata}]));
     current.status='completed';
     delete current.studioDoneAt;
+    delete current.studioSetInput;
     if(set.feeling==='discomfort')noteDiscomfort(s,current);
   });
   if(!ok)return false;
@@ -1277,8 +1289,19 @@ document.addEventListener('click',e=>{
     if(!canLeaveAction())return;
     try{const ok=commit(s=>{if(el.dataset.freeSelect)(s.draft.studioVersion===1?pickStudioActivity:selectFreeActivity)(s.draft,el.dataset.freeSelect,s.profile,s.assessments);else if(el.dataset.freeDeleteSet){removeFreeSet(s.draft,el.dataset.freeDeleteSet,Number(el.dataset.index));delete s.draft.items.find(i=>i.id===el.dataset.freeDeleteSet)?.studioDoneAt;}else{const id=el.dataset.freeRemove;removeFreePending(s.draft,id);if(s.draft.studioVersion===1){s.draft.studioGroups=s.draft.studioGroups.map(g=>({...g,itemIds:g.itemIds.filter(x=>x!==id)})).filter(g=>g.itemIds.length>1);s.draft.studioOpenId=null;}}});if(ok){rest=null;paintRest();render();if(el.dataset.freeSelect)$('.free-active')?.scrollIntoView({block:'start',behavior:'smooth'});if(el.dataset.freeDeleteSet)toast('已删除这一组；可以重新填写。');}}catch(error){toast(error.message);}return;
   }
-  if(el.dataset.studioOpen||el.dataset.studioDone||el.dataset.studioAdd||el.dataset.studioNext||el.dataset.studioFinishGroup||el.dataset.studioUngroup||el.dataset.studioLayout){
-    if(!canLeaveAction())return;try{if(commit(s=>{const p=s.draft;if(p?.studioVersion!==1)throw Error('请先进入新版记录台。');if(el.dataset.studioOpen)openStudioItem(p,el.dataset.studioOpen);if(el.dataset.studioDone)markStudioDone(p,el.dataset.studioDone);if(el.dataset.studioAdd)addStudioSelection(p,s.profile,s.assessments,el.dataset.studioAdd==='group');if(el.dataset.studioNext)nextStudioGroupItem(p,el.dataset.studioNext);if(el.dataset.studioFinishGroup)finishStudioGroup(p,el.dataset.studioFinishGroup);if(el.dataset.studioUngroup)ungroupStudio(p,el.dataset.studioUngroup);if(el.dataset.studioLayout)p.freeConfig.layout=el.dataset.studioLayout==='flat'?'flat':'stack';})){rest=null;paintRest();render();}}catch(error){toast(error.message);}return;
+  if(el.dataset.studioOpen){
+    try{
+      const inputs=[...document.querySelectorAll('#app [data-set-form]')].map(form=>({itemId:form.dataset.item,fields:Object.fromEntries(new FormData(form)),dirty:form.dataset.initial!==JSON.stringify([...new FormData(form)])}));
+      if(commit(s=>{
+        const plan=s.draft;if(plan?.studioVersion!==1)throw Error('请先进入新版记录台。');
+        for(const input of inputs){const item=plan.items.find(item=>item.id===input.itemId);if(input.dirty)item.studioSetInput=input.fields;else delete item.studioSetInput;}
+        toggleStudioItem(plan,el.dataset.studioOpen);
+      }))render();
+    }catch(error){toast(error.message);}
+    return;
+  }
+  if(el.dataset.studioDone||el.dataset.studioAdd||el.dataset.studioNext||el.dataset.studioFinishGroup||el.dataset.studioUngroup||el.dataset.studioLayout){
+    if(!canLeaveAction())return;try{if(commit(s=>{const p=s.draft;if(p?.studioVersion!==1)throw Error('请先进入新版记录台。');if(el.dataset.studioDone)markStudioDone(p,el.dataset.studioDone);if(el.dataset.studioAdd)addStudioSelection(p,s.profile,s.assessments,el.dataset.studioAdd==='group');if(el.dataset.studioNext)nextStudioGroupItem(p,el.dataset.studioNext);if(el.dataset.studioFinishGroup)finishStudioGroup(p,el.dataset.studioFinishGroup);if(el.dataset.studioUngroup)ungroupStudio(p,el.dataset.studioUngroup);if(el.dataset.studioLayout)p.freeConfig.layout=el.dataset.studioLayout==='flat'?'flat':'stack';})){rest=null;paintRest();render();}}catch(error){toast(error.message);}return;
   }
   if(el.dataset.studioAck){showModal('只补记已完成的事实',`<form id="studio-ack-form" data-item="${esc(el.dataset.studioAck)}"><p>当前存在身体限制，本入口不提供继续开练的指导。仅用于如实补记已经做过的内容。</p><label class="checkbox-line"><input type="checkbox" name="confirmed" required>我确认只补记实际已完成内容</label><button class="primary full" type="submit">确认并返回记录</button></form>`);return;}
   if(el.dataset.repeatSession){if(!canLeaveAction())return;try{if(commit(s=>s.draft=repeatSession(s,el.dataset.repeatSession))){$('#sheet').close();navigate('today');}}catch(error){toast(error.message);}return;}
@@ -1339,7 +1362,7 @@ document.addEventListener('click',e=>{
       }
       if(commit(s=>{
         setStudioSeries(s.draft,itemId,el.dataset.kind);
-        if(el.dataset.kind)s.draft.items.find(item=>item.id===itemId).studioSeriesInput=input;
+        if(el.dataset.kind){const current=s.draft.items.find(item=>item.id===itemId);current.studioSeriesInput=input;delete current.studioSetInput;}
       })){if(el.dataset.kind||form)render();else repaintTrainingAddition();}
     }catch(error){toast(error.message);}
     return;

@@ -24,6 +24,14 @@ export function studioRecordBlock(plan,item,profile,assessments=[]){
 }
 export function acknowledgeStudioItem(plan,itemId,profile,assessments=[]){const i=plan.items.find(i=>i.id===itemId);if(!i)throw Error('找不到动作。');const c=studioCaution(plan,i,profile,assessments);if(c?.safety)i.studioSafetyAck=c.key;}
 export function openStudioItem(plan,itemId){const i=plan.items.find(i=>i.id===itemId);if(!i)throw Error('找不到动作。');plan.cursor=plan.items.indexOf(i);plan.studioOpenId=i.id;plan.freeConfig.search='';return i;}
+export function toggleStudioItem(plan,itemId){
+ if(plan.studioOpenId===itemId){plan.studioOpenId=null;return;}
+ return openStudioItem(plan,itemId);
+}
+export function studioHasPendingInput(item){
+ const input=item.studioSeriesInput;
+ return Boolean(item.studioSetInput||item.studioSeries&&(input?.feeling||input?.rows.some(row=>row.loadKg!==''||row.quantity!=='')));
+}
 export function pickStudioActivity(plan,id,profile,assessments=[],now=new Date()){
  const i=selectFreeActivity(plan,id,profile,assessments,now);plan.studioOpenId=i.id;return i;
 }
@@ -71,6 +79,7 @@ export function recordStudioSeries(plan,itemId,input){
  const summary=setSummary([...previous,...sets]);
  Object.assign(item,summary,{status:'completed'});
  delete item.studioDoneAt;
+ delete item.studioSetInput;
  series.round=Math.min(30,round+1);
  item.studioSeriesInput={...input,feeling:'',rows:input.rows.map(row=>({...row,loadKg:'',quantity:''}))};
  return sets;
@@ -136,6 +145,7 @@ export function validateStudioShape(plan){
   const series=i.studioSeries;
   if(series!=null&&(!/^[-_a-zA-Z0-9:.]{1,150}$/.test(series.id||'')||!singleSeriesKinds.includes(series.kind)||!Number.isInteger(series.round)||series.round<1||series.round>30||members.has(i.id)))throw Error('组型状态无效。');
   if(i.studioSeriesInput!=null)validateSeriesInput(i.studioSeriesInput);
+  if(i.studioSetInput!=null&&(typeof i.studioSetInput!=='object'||Array.isArray(i.studioSetInput)||Object.entries(i.studioSetInput).some(([key,value])=>!['loadKg','loadBasis','quantity','doseUnit','side','feeling'].includes(key)||typeof value!=='string'||value.length>50)))throw Error('单组输入草稿格式无效。');
  }
 }
 // Keep new recorder drafts out of the legacy draft slot: old versions assume every free item has a catalogue ID.

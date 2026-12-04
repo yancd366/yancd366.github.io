@@ -28,3 +28,5 @@
 .studio-footer.is-visible,.studio-footer:focus-within{opacity:1;pointer-events:auto}
 @media(prefers-reduced-motion:reduce){.studio-footer{transition:none}}
 .studio-guide{min-height:44px;margin-top:8px}
+.studio-item-head>.studio-disclosure-icon{flex:none;width:16px;height:16px;color:var(--muted)}
+.studio-item-head[aria-expanded=true]>.studio-disclosure-icon{transform:rotate(90deg)}
