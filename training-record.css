@@ -1,0 +1,71 @@
+/* Shared recording controls for free and planned workouts. */
+.set-entry-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(90px, 1.2fr);
+  gap: 10px 8px;
+  align-items: end;
+}
+.set-entry-grid > label,
+.set-entry-grid legend {
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.set-entry-grid input,
+.set-entry-grid select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 8px;
+  font-size: 16px;
+}
+.set-entry-grid select {
+  height: 44px;
+  appearance: none;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23647880' stroke-width='1.5'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+.set-entry-grid .set-entry-basis { grid-column: span 2; }
+.set-entry-grid .set-entry-unit { min-width: 0; }
+.set-entry-grid .set-entry-unit legend { margin-bottom: 8px; }
+.set-entry-grid .inline-choice-options { gap: 4px; }
+.set-entry-grid .inline-choice-item > span { min-height: 44px; padding: 9px 4px; }
+
+.studio-item-body .studio-group-mode { min-width: 0; margin: 0; padding: 0; border: 0; }
+.studio-group-mode .studio-group-controls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding: 0;
+}
+.studio-group-mode .studio-group-controls button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 7px 2px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.studio-group-mode button[aria-pressed="true"] {
+  border-color: #729883;
+  background: #e8f3ec;
+  color: #315c47;
+}
+.studio-series-round { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.studio-series-round > span { color: var(--muted); font-size: 12px; }
+.studio-series-round button { min-height: 44px; padding: 8px 12px; font-size: 12px; }
+
+.set-save-actions { display: flex; align-items: stretch; gap: 8px; }
+.set-save-actions .primary { flex: 1; width: auto; min-width: 0; min-height: 44px; }
+.set-save-actions .set-reset { flex: 0 0 44px; width: 44px; min-height: 44px; padding: 8px; }
+.studio-item-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.studio-item-actions .secondary { min-width: 0; min-height: 44px; padding: 8px; font-size: 12px; }
+.studio-item-actions .studio-guide { margin: 0; }
+.studio-item-actions .icon { width: 16px; height: 16px; }
+
+.set-record-row { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); }
+.set-record-row .set-line { flex: 1; min-width: 0; border: 0; }
+.set-record-row .set-reuse { flex: none; min-height: 44px; padding: 6px 10px; font-size: 12px; }
+.set-record-row > span { flex: 1; }
