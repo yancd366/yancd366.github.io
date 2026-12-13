@@ -3,3 +3,29 @@
 .library-browser .library-results>.section-heading>.count-label{display:inline-block}
 
 .library-entry-actions{margin:10px 0 14px}
+
+.library-matches {margin-top:4px}
+.library-match-count {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)}
+.library-match-count button {min-height:44px;flex:none}
+.library-matches .library-name-list {margin-top:0}
+#library-content {min-width:0}
+.detail-toolbar {display:grid;gap:6px;margin-bottom:12px}
+.detail-toolbar nav,.body-jumps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.detail-toolbar nav button,.body-jumps button {min-height:44px;padding:7px 3px;font-size:13px}
+.detail-toolbar nav button {border-radius:9px;background:#eff4f2;color:#355d50}
+.detail-how + .detail-intro {margin-top:20px}
+.detail-how h3 {font-size:16px;margin-top:14px}
+.detail-how ol.cues {padding-left:22px}
+.detail-how li {line-height:1.7}
+#how,#history,#notes {scroll-margin-top:90px}
+#history>.free-history {padding:12px;border-radius:12px;background:#f4f8f5}
+.body-jumps {margin:12px 0 16px}
+.body-heading + .account-entry {margin:8px 0 0;background:#f9fbfa;border-color:#dae6de}
+.body-heading + .account-entry>div {min-width:0}
+#equipment,#capacity,#privacy {scroll-margin-top:16px}
+#today-equipment-form .check-pill {min-height:44px;padding:7px 9px;align-items:center}
+#today-equipment-form .equipment-checks {gap:6px}
+@media(max-width:360px) {
+ .body-jumps button {font-size:12px}
+ .profile-form .profile-setup-row {grid-template-columns:minmax(0,1fr)!important}
+}

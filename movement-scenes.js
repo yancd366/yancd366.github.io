@@ -105,7 +105,7 @@ export function sceneDayPlan(state,dayId,context={},now=new Date()){
  if(state.draft)throw Error('已有一份训练草稿，请先保存或退出，不会覆盖。');
  const pending=day.items.filter(i=>i.status==='pending');if(!pending.length)throw Error('今天的清单没有待做项。');
  for(const item of pending)if(sceneActivityReason(state,{...scene,place:request.place,minutes:request.minutes},item.activityId,request))throw Error(`「${item.name}」当前不符合条件，不能直接开始；可跳过这项后再开始其余项目。`);
- const plan={id:uid(),createdAt:now.toISOString(),startedAt:null,source:'saved',sceneId:scene.id,sceneDayId:day.id,safetyContext:safetyContext(state.profile,request),request,
+ const plan={id:uid(),createdAt:now.toISOString(),startedAt:null,source:'saved',sceneId:scene.id,sceneDayId:day.id,sceneName:day.sceneName,safetyContext:safetyContext(state.profile,request),request,
   items:pending.map(x=>({id:uid(),sceneItemId:x.id,activityId:x.activityId,activitySnapshot:structuredClone(activityById(x.activityId)),plannedMinutes:x.plannedMinutes,status:'pending',actualMinutes:null,feedback:'',actualSets:null,actualReps:null,actualLoadKg:null})),
   plannedMinutes:pending.reduce((n,x)=>n+x.plannedMinutes,0),transitionMinutes:0,unallocatedMinutes:Math.max(0,request.minutes-pending.reduce((n,x)=>n+x.plannedMinutes,0)),knowledgeUsed:day.knowledgeUsed||[],explanation:day.aiExplanation||`你的「${day.sceneName}」今日清单。固定项优先；轮换依据本场景周期内实际完成记录。未完成项目可稍后继续，不会自动补作完成。`};
  const reason=checkPlanStart(plan,state.profile);if(reason)throw Error(reason);return plan;
@@ -135,7 +135,7 @@ export function confirmSceneItem(state,dayId,itemId,input,context={},now=new Dat
  const sessionId=`scene-done:${day.id}:${item.activityId}`;if(state.sessions.some(s=>s.id===sessionId))throw Error('这次场景项目已经记过，不能重复保存。');
  const actual={id:uid(),sceneItemId:item.id,activityId:item.activityId,activitySnapshot:structuredClone(activityById(item.activityId)),plannedMinutes:item.plannedMinutes,status:'completed',actualMinutes:minutes,actualSetDetails:null,actualSets:null,actualReps:null,actualLoadKg:null,feedback:clip(input.note,1000)};
  const session={id:sessionId,source:'user_confirmed',startedAt:null,endedAt:now.toISOString(),actualMinutes:minutes,effort:null,feedback:clip(input.note,1000),
-  planSnapshot:{id:sessionId,createdAt:now.toISOString(),startedAt:null,sceneId:scene.id,sceneDayId:day.id,request,items:[{...structuredClone(actual),status:'pending',actualMinutes:null,feedback:''}],plannedMinutes:item.plannedMinutes,transitionMinutes:0,unallocatedMinutes:Math.max(0,request.minutes-item.plannedMinutes),explanation:`手动确认「${day.sceneName}」实际完成项目`},items:[actual]};
+  planSnapshot:{id:sessionId,createdAt:now.toISOString(),startedAt:null,sceneId:scene.id,sceneDayId:day.id,sceneName:day.sceneName,request,items:[{...structuredClone(actual),status:'pending',actualMinutes:null,feedback:''}],plannedMinutes:item.plannedMinutes,transitionMinutes:0,unallocatedMinutes:Math.max(0,request.minutes-item.plannedMinutes),explanation:`手动确认「${day.sceneName}」实际完成项目`},items:[actual]};
  applySceneSession(state,session);state.sessions.push(session);return session;
 }
 // Additive collections: validate shapes, tolerate stale historic references after older-version deletion.

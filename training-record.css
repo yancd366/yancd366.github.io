@@ -93,3 +93,37 @@
 .set-batch-details > summary { min-height: 44px; padding: 12px 0; color: #315c47; font-size: 12px; cursor: pointer; }
 .set-batch-details > p { margin-bottom: 8px; }
 .set-batch-details > button { min-height: 44px; font-size: 12px; padding: 8px 12px; }
+
+/* A video is a time entry, never a fabricated exercise set. */
+.studio-video {min-height:44px;padding:8px 11px;font-size:13px}
+.studio-summary:has(.studio-video) {align-items:center;flex-wrap:wrap;gap:6px}
+.studio-summary:has(.studio-video) > span {font-size:11px}
+.video-log-card,.video-log-note {
+  display:grid;gap:5px;min-width:0;padding:14px 16px;border:1px solid #d2e3d9;
+  border-radius:14px;color:#244a3a;background:#eef6f0;overflow-wrap:anywhere;
+}
+#video-return,.video-shortcut,.video-log-note {margin-bottom:12px}
+.video-log-card h3 {font-size:16px;line-height:1.5}
+.video-log-note,.video-log-card p {font-size:13px}
+.video-log-actions {display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.video-log-actions :is(button,a),.video-match {min-height:44px;font-size:13px;padding:8px 12px;white-space:normal;overflow-wrap:anywhere}
+.video-match {margin:6px 0}
+#video-log {gap:12px}
+#video-log [hidden],[data-video-runtime]:empty,.feedback-details[hidden] {display:none}
+#video-log input:not([type=radio]),#video-log select {min-height:44px}
+#video-log label {gap:5px}
+.follow-along-option-actions,.follow-along-resource {flex-wrap:wrap}
+.follow-along-resource button {margin:6px 4px 0 0;min-height:44px}
+
+.session-review {display:grid;gap:10px;overflow-wrap:anywhere}
+.session-review .section-heading {margin:0;gap:8px;align-items:center}
+.session-review h3 {font-size:17px}
+.session-review .section-heading button {min-height:44px;flex-shrink:0;padding:8px 12px;font-size:13px}
+.session-review article {border-radius:12px;padding:14px;background:#f4f8f6;border:1px solid #dde9e2}
+.session-review article>strong {display:block;margin-bottom:6px}
+.session-review article>p {margin-top:5px}
+.session-review .set-line {flex-wrap:wrap}
+.session-review .set-line small {overflow-wrap:anywhere}
+.review-actions {display:grid;gap:8px;margin-top:16px}
+.session-card .session-info {min-width:0;overflow-wrap:anywhere}
+.session-card .session-info p {line-height:1.65}

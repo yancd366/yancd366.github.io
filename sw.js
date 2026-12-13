@@ -1,4 +1,4 @@
-const CACHE='xundong-shell-v54';
+const CACHE='xundong-shell-v55';
 const ASSETS=['/','/styles.css','/app.js','/views.js','/ui.js','/domain.js','/catalog.js','/ai.js','/ai-direct.js','/skill-prompts.js','/training.js','/timing.js','/abilities.js','/knowledge.js','/creators.js','/saved-plans.js','/corpus.js','/activity-uses.js','/digest.js','/sources.js','/personal-activities.js','/media-store.js','/method-plan.js','/self-check.js','/ingest.js','/safety.js','/storage.js','/experience.js','/icon.svg','/manifest.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png',...['entry','core','gym','bodyweight','convict','isometric','boxing','mobility','functional','foot-hand-rope'].map(x=>`/library/${x}.js`)];
 ASSETS.push('/account.html','/account.css','/account-config.js','/account-scope.js','/account-client.js','/account-view.js','/account-portal.js','/cloud-backup.js');
 ASSETS.push('/cloud-media.js','/source-media-cache.js');
@@ -8,7 +8,7 @@ ASSETS.push('/activity-review.js','/image-compression.js');
 ASSETS.push('/knowledge-presentation.js','/knowledge-cards.css');
 ASSETS.push('/media-policy.js');
 ASSETS.push('/knowledge-notebook.js','/knowledge-image-view.js','/share-review.js','/training-features.js');
-ASSETS.push('/follow-along.js');
+ASSETS.push('/follow-along.js','/follow-record.js','/follow-record-view.js');
 ASSETS.push('/training-duration.js','/training-add.js','/training-clips.js','/clip-evidence.js');
 ASSETS.push('/library-browse.js');
 ASSETS.push('/library-browser-view.js','/library-browser.css');
@@ -25,7 +25,7 @@ ASSETS.push('/source-extractions.js');
 ASSETS.push('/movement-scenes.js','/scene-views.js','/scene-styles.css');
 ASSETS.push('/scene-ai.js','/action-discovery.js','/action-discovery-view.js');
 ASSETS.push('/training-studio.js','/training-studio-view.js');
-ASSETS.push('/training-log-view.js','/training-record.css');
+ASSETS.push('/training-log-view.js','/training-record.css','/form-layout.css','/form-layout.js');
 ASSETS.push('/scene-pool.js','/scene-pool-view.js');
 function safeResponse(path,response){
   if(!response.ok||response.redirected)return false;

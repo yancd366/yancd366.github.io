@@ -1,3 +1,4 @@
+import {followTotals} from './follow-record.js';
 import { activities, relations, seedNotes, seedKnowledge, goals, places, bodyRegions, regionLabel } from './catalog.js';
 import { safetyContext, safetyBlock, canonicalMovement, eligibleRisk, activityAllowedByPain, painConstraintMessage, movementIntent } from './safety.js';
 import { activeAssessments } from './abilities.js';
@@ -157,7 +158,11 @@ export function checkPlanStart(plan, profile) {
   // 收藏载入的安排和 AI 安排一样，只按安全 / 场地 / 器械过滤，不再套本地规则的重点筛选。
   const ok = (i, test) => { if(i.addedDuringTraining&&i.manual&&i.activityId===null&&i.customName)return true; const a = activities.find(x => x.id === i.activityId); return Boolean(a) && (i.manual ? !safetyBlock(profile, plan.request) && manualEligible(a, plan.request, profile) : test(a)); };
   if (plan.source === 'ai' || plan.source === 'saved') return plan.items.some(i => !ok(i, a => aiEligible(a, plan.request, profile))) ? '器械或动作条件已经变化，请撤下旧安排后重新生成。' : null;
-  if (plan.items.some(i => !ok(i, a => eligible(a, plan.request, profile)))) return '器械或动作条件已经变化，请撤下旧安排后重新生成。';
+  // Local prepPool uses balanced intent. Recheck its full safety and equipment
+  // conditions without applying the main movement's strength-region filter.
+  const prepRequest={...plan.request,focus:'balanced',targetRegions:[]};
+  if (plan.items.some(i => !ok(i, a => eligible(a,
+    ['warmup','cooldown'].includes(i.role||a.phase)?prepRequest:plan.request,profile)))) return '器械或动作条件已经变化，请撤下旧安排后重新生成。';
   return null;
 }
 export function applyReplacement(plan,itemId,activity){
@@ -173,10 +178,11 @@ export function finishSession(plan, { actualMinutes, actualPlace, feedback, effo
   if (!plan.items.some(i => i.status === 'completed')) throw new Error('请至少确认一个实际完成的动作；未完成的计划不会记成训练。');
   const minutes = actualMinutes === '' || actualMinutes == null ? null : Number(actualMinutes);
   if (minutes != null && (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440)) throw new Error('实际时长请填写 1～1440 分钟，或留空。');
+  followTotals(plan.items,minutes);
   const rpe = effort === '' || effort == null ? null : Number(effort);
   if (rpe != null && (!Number.isInteger(rpe) || rpe < 1 || rpe > 10)) throw new Error('费力程度应为 1～10，或留空。');
   if(actualPlace&&!Object.hasOwn(places,actualPlace))throw new Error('请选择有效场地。');
-  return { id: plan.id, planSnapshot: structuredClone(plan), ...(actualPlace!==undefined?{actualPlace:actualPlace||null}:{}), startedAt: plan.startedAt, endedAt: now.toISOString(), actualMinutes: minutes, effort: rpe, feedback: String(feedback || '').trim(), source: 'user_confirmed', items: plan.items.map(i => ({ ...i, status: i.status === 'pending' ? 'skipped' : i.status, feedback: String(itemFeedback[i.id] || '').trim() })) };
+  return { id: plan.id, planSnapshot: structuredClone(plan), ...(actualPlace!==undefined?{actualPlace:actualPlace||null}:{}), startedAt: plan.startedAt, endedAt: now.toISOString(), actualMinutes: minutes, effort: rpe, feedback: String(feedback || '').trim(), source: 'user_confirmed', items: plan.items.map(i => ({ ...i, status: i.status === 'pending' ? 'skipped' : i.status, feedback: i.followRecord?i.feedback:String(itemFeedback[i.id] || '').trim() })) };
 }
 export function updateNote(state, activityId, text, now = new Date()) {
   const existing = state.notes.find(n => n.activityId === activityId);

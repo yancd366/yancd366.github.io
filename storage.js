@@ -1,3 +1,4 @@
+import {validateFollowItem,followTotals} from './follow-record.js';
 import { initialState,safeURL } from './domain.js';
 import { publicActivities,goals,places,equipmentLabels } from './catalog.js';
 import { validateSets } from './training.js';
@@ -22,6 +23,7 @@ export function normalizeStore(data){
   if(s.studioDraft!=null){validateStudioShape(s.studioDraft);if(!s.draft)s.draft=s.studioDraft;else s.parkedStudioDraft=s.studioDraft;delete s.studioDraft;}
   if(s.plannedRunDraft&&!s.draft){s.draft=s.plannedRunDraft;delete s.plannedRunDraft;}
   validateStudioShape(s.parkedStudioDraft);
+  for(const i of s.parkedStudioDraft?.items||[])validateFollowItem(i);
   if(s.dailyPractice!=null)validateDaily(s.dailyPractice);
   validateScenesStore(s);
   validateStudioShape(s.draft);for(const session of s.sessions||[])validateStudioShape(session.planSnapshot);
@@ -48,7 +50,7 @@ export function normalizeStore(data){
   for(const group of [s.notes,s.knowledge,s.observations,s.sessions,s.captures||[]]){
     const seen=new Set();for(const x of group){if(!id(x.id)||seen.has(x.id))throw new Error('记录 ID 无效或重复。');seen.add(x.id);}
   }
-  const checkItem=i=>{if(!id(i.id)||!['pending','completed','skipped'].includes(i.status))throw new Error('训练项目格式无效。');if(i.activityId&&!known.has(i.activityId))throw new Error('备份引用了当前动作库没有的动作。');if(i.actualSetDetails)validateSets(i.actualSetDetails);};
+  const checkItem=i=>{validateFollowItem(i);if(!id(i.id)||!['pending','completed','skipped'].includes(i.status))throw new Error('训练项目格式无效。');if(i.activityId&&!known.has(i.activityId))throw new Error('备份引用了当前动作库没有的动作。');if(i.actualSetDetails)validateSets(i.actualSetDetails);};
   if(s.draft?.source==='free'){
     const c=s.draft.freeConfig;
     if(!c||!['all','warmup','main','cooldown'].includes(c.phase)||!['all','chest','back','shoulders','arms','core','hips_legs','forearms_wrists','calves_ankles','neck'].includes(c.region)||typeof c.search!=='string'||!['home','office','gym'].includes(s.draft.request?.place))throw new Error('自由训练草稿格式无效。');
@@ -59,6 +61,8 @@ export function normalizeStore(data){
     if(session.actualMinutes!=null&&(!Number.isFinite(session.actualMinutes)||session.actualMinutes<=0||session.actualMinutes>1440))throw new Error('训练时长无效。');
     if(session.actualPlace!=null&&!Object.hasOwn(places,session.actualPlace))throw new Error('训练场地无效。');
     array(session.items,'训练项目').forEach(checkItem);
+    followTotals(session.items,session.actualMinutes);
+    for(const i of session.planSnapshot?.items||[])validateFollowItem(i);
   }
   for(const n of s.notes){if(!known.has(n.activityId)||typeof n.text!=='string')throw new Error('心得格式无效。');n.history=n.history||[];array(n.history,'心得历史');}
   for(const k of s.knowledge){if(typeof k.title!=='string'||typeof k.text!=='string'||!Array.isArray(k.activityIds)||k.activityIds.some(x=>!known.has(x)))throw new Error('知识条目格式无效。');if(k.contentType!=null&&typeof k.contentType!=='string')throw new Error('知识内容分类无效。');if(k.planPoints!=null){array(k.planPoints,'训练方案要点');for(const p of k.planPoints)if(typeof p?.kind!=='string'||typeof p?.text!=='string'||typeof p?.evidenceQuote!=='string')throw new Error('训练方案要点格式无效。');}k.contentType ||= null;k.planPoints ||= [];}

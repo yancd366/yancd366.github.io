@@ -1,0 +1,95 @@
+/* Action areas have their own space, outside the scrolling fields. */
+#sheet .dialog-header .icon-button {width:44px;height:44px;min-width:44px;flex:none}
+#sheet .dialog-header {padding:12px 18px}
+#sheet .dialog-header h2 {min-width:0;overflow-wrap:anywhere;line-height:1.35}
+#sheet.form-sheet[open] {display:flex;flex-direction:column;overflow:hidden;max-height:92dvh}
+#sheet.form-sheet .dialog-header {flex:none;max-height:25dvh;overflow:auto}
+#sheet.form-sheet .dialog-body,
+#sheet.form-sheet .dialog-body > form {
+  display:flex;flex-direction:column;gap:0;padding:0;min-height:0;min-width:0;margin:0;
+}
+.sheet-fields {
+  display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:14px;
+  padding:16px 20px 18px;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  scroll-padding-block:16px;
+}
+.sheet-fields > * {min-width:0;max-width:100%}
+.sheet-fields > p {margin:0}
+.sheet-fields > label {gap:6px}
+.sheet-fields :is(input,textarea,select) {font-size:16px}
+.sheet-fields input:not([type=checkbox]):not([type=radio]):not([type=file]),.sheet-fields select {min-height:44px}
+.sheet-fields .check-pill {min-height:44px;align-items:center;padding-block:8px}
+.sheet-fields .helper {margin:0}
+.sheet-fields .compact-options {border:1px solid var(--line);border-radius:12px;padding:0 12px}
+.compact-options>summary {min-height:44px;padding:12px 0;color:#355b51;cursor:pointer;font-size:13px}
+.compact-options>div {display:grid;gap:12px;min-width:0;padding-bottom:12px}
+.sheet-fields .field-row {align-items:end}
+.sheet-actions {
+  flex:none;display:flex;align-items:center;gap:10px;padding:12px 20px;
+  border-top:1px solid var(--line);background:#fff;
+}
+.sheet-actions > :is(button,div) {flex:1;min-width:0;margin:0;min-height:44px}
+.sheet-actions > button {padding-inline:9px;line-height:1.35}
+.sheet-actions > span {font-size:13px;color:#3d5f50;white-space:nowrap}
+.sheet-actions .capture-submit-actions {margin:0}
+#sheet .sheet-fields .notice {overflow-wrap:anywhere}
+#sheet .sheet-fields .notice[hidden] {display:none}
+#sheet .sheet-fields textarea[rows="2"] {min-height:68px}
+#profile-form {min-width:0;scroll-margin-top:8px}
+#profile-form > .profile-save {
+  position:sticky;bottom:0;z-index:2;background:white;border-top:1px solid var(--line);
+  padding:10px 0 3px;box-shadow:0 8px 0 8px white;
+}
+.profile-save button {width:100%;min-height:44px}
+#profile-form :is(input,textarea,select) {scroll-margin-block:12px 156px}
+#scene-form .scene-pick-list {max-height:min(32dvh,250px)}
+#scene-form .scene-picker {margin-top:0}
+#scene-form .sheet-fields h3 {margin:0}
+#scene-form .scene-weekdays {padding:8px}
+#scene-form .scene-weekdays label {min-width:44px;padding-inline:6px}
+#scene-form .sheet-fields>.field-row {grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#scene-form .sheet-fields>.field-row input {padding-inline:7px}
+#scene-form .sheet-fields>.field-row label {font-size:12px}
+#sheet .sheet-fields .log-edit-body {min-width:0}
+#sheet .sheet-fields .video-log-note {margin-bottom:0}
+#manual-log-form .video-shortcut {margin-bottom:0}
+#manual-log-form .manual-meta {grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px}
+.manual-meta input {width:100%;padding-inline:8px}
+@media(max-width:700px){
+  #profile-form > .profile-save {bottom:calc(70px + env(safe-area-inset-bottom))}
+  #sheet.form-sheet[open] {max-height:min(94dvh,var(--sheet-height,94dvh));bottom:var(--sheet-offset,0px)}
+  #sheet .dialog-header {padding:8px 15px}
+  .sheet-fields {padding:14px 16px 16px}
+  .sheet-actions {padding:10px 16px}
+  #sheet .sheet-fields .field-row label {min-width:0}
+}
+@media(max-width:360px),(max-height:630px){
+  .sheet-fields {padding:12px;gap:10px}
+  .sheet-actions {padding:8px 12px}
+  .sheet-fields .field-row input {padding-inline:6px}
+  #sheet .dialog-header {padding:6px 12px}
+  #sheet .dialog-header h2 {font-size:18px}
+  #sheet .sheet-fields .inline-choice-item>span {padding-inline:4px}
+  #sheet .sheet-fields .inline-choice-options {gap:5px}
+  .sheet-fields .check-pill {font-size:12px}
+}
+@media(max-height:390px){
+  #sheet .dialog-header {padding-block:2px}
+  .sheet-actions {padding-block:4px}
+  #sheet.form-sheet[open] {max-height:min(100dvh,var(--sheet-height,100dvh))}
+}
+
+@media(max-width:360px){
+  .topbar .breadcrumb {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbar {gap:7px;padding-inline:14px}
+  .topbar .assistant-launch {flex-shrink:0}
+  #video-log .sheet-fields {gap:8px}
+  #video-log .sheet-fields input:not([type=radio]) {padding-block:8px}
+  #video-log .sheet-fields label {gap:4px}
+}
+#sheet .sheet-fields input[type=file] {max-width:100%}
+#sheet :is(#ai-consent-form,#ai-direct-form)>button.primary[type=submit] {min-height:44px}
+#sheet .sheet-actions [type=submit]:disabled {cursor:progress}
+#sheet .sheet-fields .compact-options[open] summary {margin-bottom:6px}
+#sheet .sheet-fields .scene-form-error {margin:0}
+#sheet .sheet-fields .video-log-note {overflow-wrap:anywhere}

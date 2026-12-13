@@ -1,3 +1,4 @@
+import {repeatFollowItem} from './follow-record.js';
 // Manual recording workflow is separate from AI recommendation eligibility. No network.
 import {activityById} from './catalog.js';
 import {uid,manualEligible} from './domain.js';
@@ -131,7 +132,7 @@ export function repeatSession(state,id,now=new Date()){
  const old=s.items.filter(i=>i.status==='completed');if(!old.length)throw Error('这次没有可复用的动作。');
  const place=s.actualPlace||s.planSnapshot?.request?.place||'home',p=createStudio({place,readiness:'normal',userText:''},state.profile,state.assessments,now),map=new Map();
  p.repeatedFromSessionId=id;p.repeatedFromDate=s.endedAt;
- p.items=old.map(i=>{const a=activityById(i.activityId),nextId=uid();map.set(i.id,nextId);return {id:nextId,activityId:a?.id||null,customName:!a?(i.activitySnapshot?.name||i.customName||'未命名动作'):null,activitySnapshot:a?structuredClone(a):{id:nextId,name:i.activitySnapshot?.name||i.customName||'未命名动作',equipment:[],category:'unknown',body:[]},role:i.role||'main',manual:true,plannedMinutes:a?.minutes||i.plannedMinutes||3,status:'pending',actualMinutes:null,actualSets:null,actualReps:null,actualLoadKg:null,actualSetDetails:null,prescription:null,feedback:'',previousSetDetails:structuredClone(i.actualSetDetails||[])};});
+ p.items=old.map(i=>{const a=activityById(i.activityId),nextId=uid();map.set(i.id,nextId);if(i.followRecord)return repeatFollowItem(i,nextId);return {id:nextId,activityId:a?.id||null,customName:!a?(i.activitySnapshot?.name||i.customName||'未命名动作'):null,activitySnapshot:a?structuredClone(a):{id:nextId,name:i.activitySnapshot?.name||i.customName||'未命名动作',equipment:[],category:'unknown',body:[]},role:i.role||'main',manual:true,plannedMinutes:a?.minutes||i.plannedMinutes||3,status:'pending',actualMinutes:null,actualSets:null,actualReps:null,actualLoadKg:null,actualSetDetails:null,prescription:null,feedback:'',previousSetDetails:structuredClone(i.actualSetDetails||[])};});
  p.studioGroups=(s.planSnapshot?.studioGroups||[]).flatMap(g=>{const itemIds=g.itemIds.map(id=>map.get(id)).filter(Boolean);return itemIds.length>1?[{id:uid(),name:g.name,itemIds}]:[];});
  p.plannedMinutes=p.items.reduce((n,i)=>n+i.plannedMinutes,0);p.cursor=0;p.studioOpenId=null;return p;
 }
