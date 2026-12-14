@@ -1,3 +1,6 @@
+import {rankedVideos,videoOptionsHTML} from './video-options.js';
+import {repeatFollowItem} from './follow-record.js';
+import {createPackUI} from './pack-ui.js';
 import {layoutSheet,showFormError} from './form-layout.js';
 import {libraryContentHTML} from './library-browser-view.js';
 import {putFollowItem,removeFollowItem,followTotals} from './follow-record.js';
@@ -41,7 +44,7 @@ import {attachActivityMedia,activityMediaHTML} from './activity-media.js';
 import {buildMediaBackup,parseMediaBackup,restoreMediaImages,MAX_MEDIA_BACKUP_BYTES} from './media-backup.js';
 import {validateActivityReview} from './activity-review.js';
 import {jobLookupExpired} from './media-policy.js';
-import {saveFollowAlong,followAlongFormHTML,followAlongRecommendations,followAlongRecommendationsHTML} from './follow-along.js';
+import {durationLabel,saveFollowAlong,followAlongFormHTML,followAlongRecommendations,followAlongRecommendationsHTML} from './follow-along.js';
 import {dailySettingsHTML,validateDaily,confirmDaily,dailyHTML} from './daily-practice.js';
 import {needsVisualReview} from './source-quality.js';
 import {plannerOrder,movePlannerSection} from './planner-layout.js';
@@ -121,6 +124,7 @@ function commit(change){
   try{if(localStorage.getItem(activeStoreKey)!==lastStored){toast('另一页面更新了记录。未保存输入还在，请先复制后刷新，避免覆盖。');return false;}const serialized=JSON.stringify(studioDataForStorage(next));localStorage.setItem(activeStoreKey,serialized);lastStored=serialized;state=next;syncPersonalActivities(state);window.dispatchEvent(new Event('xundong:local-write'));return true;}
   catch{toast('保存失败：浏览器空间不足或存储不可用。请导出备份。');return false;}
 }
+const packs=createPackUI({getState:()=>state,getMediaScope:()=>scopeMediaKey(accountScope),showModal,commit,render,toast});
 function renderTrainingStep(){
   render();
   const target=$('.running')||$('.plan-preview');
@@ -136,7 +140,7 @@ function render(){
   const content={assistant:()=>'',today:()=>todayHTML(state,request,aiState),records:()=>recordsHTML(state,aiState),library:()=>libraryHTML(state,filters),knowledge:()=>knowledgeDetailId?knowledgeDetailHTML(state,knowledgeDetailId):knowledgeHTML(state,knowledgeFilter,knowledgeTopic,knowledgeKind,knowledgeUse),body:()=>bodyHTML(state,accountEntryHTML(accountScope))}[page]();
   // Keep the same countdown nodes when the workout and its action bar are re-rendered.
   const clocks=[$('#rest'),$('#timer')];
-  $('#app').innerHTML=shell(page,state,page==='assistant'?assistantHTML(assistantState.thread,{...assistantState,captures:state.captures,knowledge:state.knowledge,canCancel:assistantState.busy,busy:assistantState.busy||aiState.busy||!assistantState.thread}):content,storageError);
+  $('#app').innerHTML=shell(page,state,page==='assistant'?assistantHTML(assistantState.thread,{...assistantState,captures:state.captures,knowledge:state.knowledge,videoPanel:assistantVideoPanel(),canCancel:assistantState.busy,busy:assistantState.busy||aiState.busy||!assistantState.thread}):content,storageError);
   if(layoutOpen&&$('.planner-layout-settings'))$('.planner-layout-settings').open=true;
   if(studioOptionsOpen&&$('.studio-preferences'))$('.studio-preferences').open=true;
   $('#app').classList.toggle('assistant-mode',page==='assistant');
@@ -338,7 +342,8 @@ function receiveCloudState(){
 }
 async function initAssistant(context={}){
  if(assistant)return assistantLoading;
- const scope=activeStoreKey;assistant=createAssistantController({scope,store:assistantStore,getState:()=>state,ask:askAI,trainingPlan:prepareAssistantTrainingPlan,search:async question=>askAI('knowledge-search',buildActionDiscoveryInput(state,question),validateSearch,{repair:false}),readSource:readAssistantTeaching,check:()=>!accountLocked&&activeStoreKey===scope&&currentAccountMatches(),onUpdate:s=>{assistantState=s;if(page==='assistant')render();},knowledge:async question=>{const input=buildKnowledgeAskInput(state,question),r=await askAI('knowledge-ask',input,x=>validateKnowledgeAnswer(x,input));return {text:r.status==='empty'?r.reason:r.answer.map(x=>x.text).join('\n\n'),knowledgeAnswer:r};}});
+ const scope=activeStoreKey;assistant=createAssistantController({scope,store:assistantStore,getState:()=>state,ask:askAI,
+ videoDefaults:()=>request,canAsk:()=>Boolean(aiState.ready&&aiState.paired&&state.settings.aiConsent?.providerId===aiState.consentId),trainingPlan:prepareAssistantTrainingPlan,search:async question=>askAI('knowledge-search',buildActionDiscoveryInput(state,question),validateSearch,{repair:false}),readSource:readAssistantTeaching,check:()=>!accountLocked&&activeStoreKey===scope&&currentAccountMatches(),onUpdate:s=>{assistantState=s;if(page==='assistant')render();},knowledge:async question=>{const input=buildKnowledgeAskInput(state,question),r=await askAI('knowledge-ask',input,x=>validateKnowledgeAnswer(x,input));return {text:r.status==='empty'?r.reason:r.answer.map(x=>x.text).join('\n\n'),knowledgeAnswer:r};}});
  assistantLoading=assistant.load(context).catch(e=>{assistantState={thread:null,busy:false,error:e.message};if(page==='assistant')render();});
  await assistantLoading;
 }
@@ -385,13 +390,36 @@ function startAccountSync(){
     cloudSyncTimer=setInterval(()=>{if(!document.hidden)cloudSync?.tick();},15000);cloudSync.tick();
   }catch(e){cloudSyncStatus={mode:'error',error:e.message};}
 }
+let knowledgeQuery='';
+function filterKnowledgeCards(){
+  const q=knowledgeQuery.trim().toLowerCase();
+  const byId=new Map(state.knowledge.map(k=>[k.id,k]));
+  let count=0;
+  for(const card of document.querySelectorAll('.knowledge-preview')){
+    const k=byId.get(card.dataset.knowledgeId);
+    card.hidden=!!q&&![k?.title,k?.sourceTitle,k?.text,...(k?.topics||[]),...((k?.activityIds||[]).map(id=>activityById(id)?.name))].join(' ').toLowerCase().includes(q);
+    if(!card.hidden)count++;
+  }
+  if($('#knowledge-empty-search'))$('#knowledge-empty-search').hidden=!q||count>0;
+}
+document.addEventListener('input',event=>{
+  if(event.target.id==='knowledge-search-local'){knowledgeQuery=event.target.value;filterKnowledgeCards();}
+});
 function enhanceKnowledgeFilters(){
   const status=$('#app [data-knowledge-filter="all"]')?.closest('.filter-pills');if(!status)return;
   const bar=document.createElement('div');bar.className='filter-pills share-use-filters';bar.setAttribute('role','group');bar.setAttribute('aria-label','按收藏用途筛选');
   bar.innerHTML=`${[['','全部用途'],...Object.entries(SHARE_USES)].map(([id,label])=>`<button class="pill ${knowledgeUse===id?'selected':''}" aria-pressed="${knowledgeUse===id}" data-knowledge-use="${id}">${label}</button>`).join('')}`;
-  status.insertAdjacentElement('afterend',bar);
+  const search=document.createElement('div');
+  search.className='knowledge-lookup';
+  search.innerHTML=`<label class="search">${icon('search')}<input id="knowledge-search-local" type="search" aria-label="搜索收藏" value="${esc(knowledgeQuery)}" placeholder="搜索标题、作者、动作或主题"></label>`;
+  status.before(search);
+  search.after(bar);
+  const empty=document.createElement('p');empty.className='small muted';empty.id='knowledge-empty-search';empty.textContent='当前筛选下没有匹配资料，试试其他词。';
+  if($('.knowledge-preview'))$('.knowledge-grid')?.before(empty);
+  filterKnowledgeCards();
   const source=$('#app .kind-pills'),topic=$('#app .topic-pills');
-  if(source||topic){const more=document.createElement('details');more.className='knowledge-more-filters';more.innerHTML='<summary>来源与主题筛选</summary>';if(source)more.append(source);if(topic)more.append(topic);bar.insertAdjacentElement('afterend',more);}
+  if(source||topic){const more=document.createElement('details');more.className='knowledge-more-filters';const active=[knowledgeFilter==='saved'?'已入库':knowledgeFilter==='inbox'?'未入库':'',knowledgeKind,knowledgeTopic].filter(Boolean);
+    more.innerHTML=`<summary>${active.length?'已筛选 · '+esc(active.join(' · ')):'状态、来源与主题'}</summary>`;more.append(status);if(source)more.append(source);if(topic)more.append(topic);bar.insertAdjacentElement('afterend',more);}
 }
 function navigate(next){if(state.draft?.studioVersion===1&&!canLeaveAction())return;if($('#sheet').open)$('#sheet').close();page=next;knowledgeDetailId=null;location.hash=next;render();window.scrollTo({top:0});}
 function openKnowledge(id){if(page==='knowledge'&&!knowledgeDetailId)knowledgeListScroll=window.scrollY;page='knowledge';knowledgeDetailId=id;location.hash=`knowledge?card=${encodeURIComponent(id)}`;render();window.scrollTo({top:0});$('#knowledge-detail-title')?.focus({preventScroll:true});}
@@ -731,7 +759,7 @@ const planUses=()=>referenceMode()==='auto'?(state.activityUses||[]):[];
 async function planWithAI(req,extra={}){
   const input=buildPlanInput(state,req,{...extra,useCorpus:corpusOn()});
   const refs=[...input.personalKnowledge,...input.knowledgeSummaries].map(ref=>{const k=state.knowledge.find(x=>x.id===ref.id);return {...ref,sourceUrl:k?.url||k?.sourceUrl||''};});
-  const r=await askAI('plan',input,x=>validatePlan(x,{request:req,profile:state.profile,uses:planUses(),refs,method:input.methodPreference}));
+  const r=await askAI('plan',input,x=>validatePlan(x,{request:req,profile:state.profile,uses:planUses(),refs,method:input.methodPreference,videoCandidates:input.videoCandidates}));
   if(r.plan)r.plan.usedCorpus=corpusOn();
   return r;
 }
@@ -832,7 +860,7 @@ function captureDialog(id){
     return;
   }
   // 新收藏：抖音 / 小红书 / B 站「复制链接」得到的整段文字直接粘进来，链接、平台和作者自动识别。
-  showModal('收藏一条分享',`<button class="primary full" type="button" data-action="paste-capture">${icon('link')} 一键粘贴刚复制的分享</button><form id="capture-form"><label>分享内容<textarea name="shareText" maxlength="8000" rows="5" placeholder="把抖音、小红书、B 站「复制链接」得到的整段文字粘贴在这里，不用自己挑出链接。也可以只写一段文字。"></textarea></label><p class="small muted" id="capture-detect">粘贴后这里会显示识别到的链接。</p><details><summary>补充信息（可选）</summary><label>作者或来源<input name="sourceTitle" maxlength="180" placeholder="不填会尽量从分享文字里认出来"></label><label>我为什么想收藏<textarea name="userNote" maxlength="1000" rows="2" placeholder="例如：想试试他的髋部训练思路。"></textarea></label></details><p class="helper left">原始分享先保存在本机。已配置自动视频整理时，公开视频会自动转成知识卡草稿；失败也不会丢失收藏。</p><div class="capture-submit-actions"><button type="submit" class="primary">收藏并整理</button><button type="submit" class="secondary" value="bookmark" id="capture-bookmark" hidden>只收藏</button></div></form>`);
+  showModal('收藏一条分享',`<button class="primary full" type="button" data-action="paste-capture">${icon('link')} 一键粘贴刚复制的分享</button><form id="capture-form"><label>分享内容<textarea name="shareText" maxlength="8000" rows="5" placeholder="把抖音、小红书、B 站「复制链接」得到的整段文字粘贴在这里，不用自己挑出链接。也可以只写一段文字。"></textarea></label><p class="small muted" id="capture-detect">粘贴后这里会显示识别到的链接。</p><details><summary>补充信息（可选）</summary><label>作者或来源<input name="sourceTitle" maxlength="180" placeholder="不填会尽量从分享文字里认出来"></label><label>我为什么想收藏<textarea name="userNote" maxlength="1000" rows="2" placeholder="例如：想试试他的髋部训练思路。"></textarea></label></details><p class="helper left">原始分享先保存在本机。已配置自动视频整理时，公开视频会自动转成知识卡草稿；失败也不会丢失收藏。</p><div class="capture-submit-actions"><button type="submit" class="primary">收藏并整理</button><button type="submit" class="secondary" value="follow" id="capture-follow" hidden>存为跟练</button><button type="submit" class="secondary" value="bookmark" id="capture-bookmark" hidden>只收藏</button></div></form>`);
 }
 function manualVideoSummaryDialog(captureId){
   const capture=state.captures.find(c=>c.id===captureId),knowledge=capture&&state.knowledge.find(k=>k.id===capture.knowledgeId);
@@ -845,6 +873,7 @@ function showCaptureDetection(){
   const form=$('#capture-form'),out=$('#capture-detect');if(!form||form.dataset.id||!out)return;
   const r=splitSharedText(form.shareText.value);
   $('#capture-bookmark').hidden=!r.rawUrl;
+  $('#capture-follow').hidden=!r.rawUrl;
   out.textContent=!form.shareText.value.trim()?'粘贴后这里会显示识别到的链接。':r.rawUrl?`✓ 识别到${capturePlatforms[r.platform]||''}链接：${r.rawUrl.replace(/^https?:\/\//,'').slice(0,48)}${r.creatorHint?` · 作者：${r.creatorHint}`:''}`:'没有识别到链接，会作为一段文字保存。';
 }
 function ingestSettingsDialog(){
@@ -1391,6 +1420,73 @@ function saveVideoLog(form,f){
   }
 }
 function manualLogDialog(){showModal('补记一次训练',`<button class="secondary full video-shortcut" data-action="video-log">${icon("play")} 视频跟练</button><form id="manual-log-form"><div class="field-row manual-meta"><label>日期<input name="date" type="date" required value="${new Date().toLocaleDateString('en-CA')}"></label><label>实际分钟<input name="minutes" type="number" min="1" max="1440" placeholder="选填" inputmode="numeric"></label></div><label>活动名称<input name="name" required maxlength="80" placeholder="例如，羽毛球"></label><label>感受（选填）<textarea name="note" rows="2" maxlength="2000"></textarea></label><button class="primary" type="submit">保存记录</button></form>`);}
+// Resolve from current local resources, even when the conversation was persisted.
+function assistantVideos(){
+  const message=assistantState.thread?.messages.at(-1);
+  if(!message?.videoRequest||message.planUsed||message.planReplacedBy||message.role!=='assistant')return null;
+  const req={...message.videoRequest};
+  if(request.readiness!=='normal')req.readiness=request.readiness;
+  if(request.place===req.place&&Array.isArray(request.equipment)){
+    req.equipment=request.equipment.filter(x=>!req.equipment||req.equipment.includes(x));
+  }
+  req.painContextText=[req.painContextText,request.userText,request.bodyToday].filter(Boolean).join(' ');
+  const rows=rankedVideos(state,req,message.planPreview?.videoPicks||message.videoPicks)
+    .filter(r=>message.videoIds.includes(r.id));
+  return {message,req,rows};
+}
+function assistantVideoPanel(){
+  const result=assistantVideos();
+  if(!result)return '';
+  if(!result.rows.length)return '';
+  const scope=[places[result.req.place],result.req.minutes+' 分钟内'].join(' · ');
+  return `<section class="assistant-video-options"><p>整套跟练 · ${esc(scope)}</p>${videoOptionsHTML(result.rows,{messageId:result.message.id,busy:assistantState.busy})}</section>`;
+}
+
+let videoChoice=null;
+function resolveVideo(id,messageId){
+  const chat=messageId?assistantVideos():null;
+  if(messageId&&(!chat||chat.message.id!==messageId))return null;
+  const req=chat?.req||currentFollowRequest();
+  const rows=chat?.rows||rankedVideos(state,req,state.draft?.videoPicks);
+  const video=rows.find(row=>row.id===id);
+  return video?{req,video}:null;
+}
+function previewVideo(id,messageId){
+  if(!canLeaveAction())return;
+  const p=state.draft;
+  if(p&&(p.startedAt||p.sceneId||p.source==='free'))return toast('已有训练草稿，请先结束或撤下后再选跟练。');
+  const match=resolveVideo(id,messageId);
+  if(!match)return toast('条件已变化，请重新选择跟练。');
+  const {video,req}=match;
+  videoChoice={id,messageId,url:video.url,confirmedAt:video.confirmedAt,ms:video.duration.ms,planId:p?.id};
+  showModal('选择整套跟练',`<div class="pack-menu">
+    <h3>${esc(video.title)}</h3><p>${durationLabel(video.duration.ms)} · ${places[req.place]} · ${esc(video.equipment.map(x=>equipmentLabels[x]).join('、')||'无需器械')}</p>
+    ${video.how?`<p>${esc(video.how)}</p>`:''}
+    <p>${p?'会替换尚未开始的安排，不会叠加。':''}打开原片后，按实际练习情况确认，未练不计入记录。</p>
+    <button class="primary full" data-confirm-video>${p?'替换原安排，用这套跟练':'用这套跟练'}</button>
+    <button class="secondary full" data-action="close">返回</button></div>`);
+}
+function chooseVideo(){
+  const choice=videoChoice;
+  if(!choice||!canLeaveAction())return;
+  const match=resolveVideo(choice.id,choice.messageId),v=match?.video;
+  if(!v||state.draft?.id!==choice.planId||state.draft?.startedAt||v.url!==choice.url||
+     v.confirmedAt!==choice.confirmedAt||v.duration.ms!==choice.ms){
+    $('#sheet').close();toast('视频或当天条件已变化，请重新核对。');return;
+  }
+  try{
+    const item=repeatFollowItem({customName:v.title.slice(0,120),followRecord:{
+      url:v.url,knowledgeId:v.id,videoDurationMs:v.duration.ms}},uid());
+    const plan=createStudio(match.req,state.profile,state.assessments);
+    plan.request={...plan.request,minutes:match.req.minutes||30,equipment:match.req.equipment};
+    plan.actualPlace=match.req.place;
+    plan.items=[item];plan.plannedMinutes=Math.ceil(v.duration.ms/60000);
+    if(commit(s=>{s.draft=plan;})){
+      videoChoice=null;request=structuredClone(match.req);
+      navigate('today');
+    }
+  }catch(error){showFormError($('#sheet .pack-menu'),error.message);}
+}
 function currentFollowRequest(){
   const p=state.draft;
   if(p?.source==='free')return {...p.request,minutes:null,targetRegions:p.freeConfig.region==='all'?[]:[p.freeConfig.region]};
@@ -1398,7 +1494,10 @@ function currentFollowRequest(){
 }
 function refreshFollowAlong(){
   const daily=$('#daily-slot');if(daily)daily.innerHTML=dailyHTML(state,currentFollowRequest());
-  const slot=$('#follow-along-slot');if(slot)slot.innerHTML=state.draft?.startedAt?'':followAlongRecommendationsHTML(state,currentFollowRequest());
+  const slot=$('#follow-along-slot');
+  if(slot)slot.innerHTML=state.draft?.startedAt?'':followAlongRecommendationsHTML(state,currentFollowRequest());
+  const jump=$('[data-action=video-options]');
+  if(jump)jump.hidden=!slot?.querySelector('[data-choose-video]');
 }
 document.addEventListener('input',event=>{
  if(event.target.id==='scene-activity-search'){const q=event.target.value.trim().toLowerCase();for(const row of document.querySelectorAll('[data-scene-search]'))row.hidden=!row.dataset.sceneSearch.includes(q);}
@@ -1427,6 +1526,12 @@ document.addEventListener('click',e=>{
   if(el.dataset.sourceEdit){const c=state.captures.find(x=>x.id===el.dataset.sourceEdit),type=el.dataset.sourceType,d=type==='image'?{kind:'image_post',imageIndex:Number(el.dataset.imageIndex)}:{id:el.dataset.sourceId,omni:type==='omni'},saved=sourceExtractionState(state,c,d);if(!saved.complete){toast('来源已变化，请重新核对。');return;}showModal('已保存的动作',`<p class="helper left">个人动作可以编辑；公共动作只修改你的个人心得、用途和配图，不改公共动作库。</p>${saved.activities.map(a=>`<div class="saved-source-action"><strong>${esc(a.name)}</strong><button class="secondary" data-detail="${esc(a.id)}">查看动作</button><button class="secondary" data-edit-action-goals="${esc(a.id)}" data-knowledge="${esc(c.knowledgeId)}">编辑训练标签</button>${a.id.startsWith('my-')?`<button class="secondary" data-edit-activity="${esc(a.id)}">编辑我的动作</button>`:''}</div>`).join('')}`);return;}
   if(el.dataset.suggestRegions){const form=el.closest('form'),p=el.dataset.suggestRegions,text=[form.elements.namedItem(p+'name')?.value,form.elements.namedItem(p+'description')?.value].filter(Boolean).join(' '),suggestion=suggestActivityRegions(text);for(const key of ['primaryRegions','extraRegions'])for(const input of form.querySelectorAll(`input[name="${p+key}"]`))if(suggestion[key].includes(input.value))input.checked=true;toast(suggestion.primaryRegions.length||suggestion.extraRegions.length?'已勾选建议部位，请核对；不会自动保存。':'未找到明确部位，请自己选择或填写自定义标记。');return;}
   if(el.dataset.plannerMove){if(commit(s=>s.settings.plannerSectionOrder=movePlannerSection(s.settings.plannerSectionOrder,el.dataset.plannerMove,Number(el.dataset.direction)))){render();$(`[data-planner-drag="${el.dataset.plannerMove}"]`)?.focus();}return;}
+  if(el.dataset.openPacks){packs.open(el.dataset.openPacks);return;}
+  if(el.dataset.action==='video-options'){
+    $('#follow-along-slot')?.scrollIntoView({block:'start'});return;
+  }
+  if(el.dataset.chooseVideo){previewVideo(el.dataset.chooseVideo,el.dataset.messageId);return;}
+  if(el.hasAttribute('data-confirm-video')){chooseVideo();return;}
   if(el.dataset.action==='video-dismiss'){clearVideoHint();return;}
   if(el.dataset.action==='video-log'||el.dataset.recordVideo||el.dataset.editVideo){
     openVideoLog({sourceId:el.dataset.recordVideo,editId:el.dataset.editVideo,fromStudio:Boolean(el.closest('.training-studio'))});return;
@@ -1453,7 +1558,7 @@ document.addEventListener('click',e=>{
   if(el.dataset.feedbackConfirmDelete){const x=state.sourceFeedback?.find(x=>x.id===el.dataset.feedbackConfirmDelete);if(x&&commit(s=>{s.sourceFeedback=s.sourceFeedback.filter(v=>v.id!==x.id);})){render();showModal('我的实践与反馈',sourceFeedbackHTML(state,x.knowledgeId));toast('已删除这条反馈。');}return;}
   if(el.dataset.followEdit){
     const k=state.knowledge.find(k=>k.id===el.dataset.followEdit),c=state.captures.find(c=>c.knowledgeId===el.dataset.followEdit);
-    if(!k||k.status!=='saved')return toast('请先核对并保存知识卡，再确认跟练资料。');
+    if(!k||!safeURL(c?.rawUrl||k.url))return toast('请先核对视频链接。');
     showModal('确认跟练资料',followAlongFormHTML(k,c));return;
   }
   if(el.dataset.action==='daily-settings'){showModal('日常活动偏好',dailySettingsHTML(state));return;}
@@ -1717,7 +1822,10 @@ document.addEventListener('click',e=>{
     return;
   }
   if(el.dataset.jump){
-    document.getElementById(el.dataset.jump)?.scrollIntoView({block:'start'});return;
+    const target=document.getElementById(el.dataset.jump);
+    if(target?.closest('.follow-supporting'))target.closest('.follow-supporting').open=true;
+    if(target?.id==='knowledge-practice')for(const group of target.querySelectorAll('.video-action-segments'))group.open=true;
+    target?.scrollIntoView({block:'start'});return;
   }
   if(el.dataset.studioDetail||el.dataset.addLive||el.dataset.addToDraft){
     if(!canLeaveAction())return;
@@ -1878,7 +1986,7 @@ if(e.target.hasAttribute('data-readiness')){
   request.readiness=e.target.value;
   const note=$('.planner .ai-box');
   if(note){
-    note.hidden=!aiState.ready&&request.readiness!=='discomfort'&&!aiState.text;
+    note.hidden=!aiState.ready&&request.readiness!=='discomfort'&&!aiState.text&&!state.knowledge.some(k=>k.followAlong?.recommend);
     if(request.readiness==='discomfort'){
       $('#ai-text').placeholder='例如，左手腕疼';
       note.scrollIntoView({block:'center'});
@@ -2018,12 +2126,19 @@ document.addEventListener('submit',async e=>{
         const draft=captureEntry(input,{...state,captures:state.captures.filter(c=>c.id!==oldId)}).capture;
         ok=commit(s=>{const c=s.captures.find(c=>c.id===oldId);if(c.shareText!==draft.shareText)c.shareTextHistory=[...(c.shareTextHistory||[]),{text:c.shareText,changedAt:new Date().toISOString()}];Object.assign(c,{shareText:draft.shareText,userNote:draft.userNote,sourceTitle:draft.sourceTitle,updatedAt:new Date().toISOString()});const k=s.knowledge.find(k=>k.id===c.knowledgeId);if(k?.linkOnly&&c.userNote!==old.userNote)Object.assign(k,{text:c.userNote,updatedAt:c.updatedAt});if(k&&k.status==='inbox')Object.assign(k,{title:c.resolvedSource?.title||c.sourceTitle||capturePlatforms[c.platform]+' 分享',sourceTitle:c.resolvedSource?.creatorName||c.sourceTitle||capturePlatforms[c.platform],text:c.transcript?.text?'视频已转成文字，等待 AI 整理成知识卡。':c.shareText?'等待 AI 根据你提供的文字整理。':'已保存链接，待补充文案、字幕或截图中的文字。',updatedAt:new Date().toISOString()});});
       }else{
-        const created=captureEntry(input,state),bookmark=e.submitter?.value==='bookmark';
+        const created=captureEntry(input,state),asVideo=e.submitter?.value==='follow',bookmark=asVideo||e.submitter?.value==='bookmark';
         ok=commit(s=>{
           s.captures.push(created.capture);s.knowledge.push(created.knowledge);
           if(bookmark)saveLinkBookmark(s,created.capture.id);
         });
-        if(bookmark&&ok){$('#sheet').close();render();toast('已保存原链接。');return;}
+        if(bookmark&&ok){
+          $('#sheet').close();
+          if(asVideo){
+            openKnowledge(created.knowledge.id);
+            showModal('确认跟练资料',followAlongFormHTML(created.knowledge,created.capture));
+          }else{render();toast('已保存原链接。');}
+          return;
+        }
         if(ok)form.dataset.createdCapture=created.capture.id;
       }
       if(ok){const captureId=oldId||form.dataset.createdCapture;$('#sheet').close();render();const capture=state.captures.find(c=>c.id===captureId);if(state.knowledge.some(k=>k.id===capture.knowledgeId&&k.linkOnly)){toast('已保存补充内容。');return;}if(!oldId&&preferVideoIngest(capture)){startIngest(captureId);}else if(captureHasEvidence(capture)&&aiState.ready&&state.settings?.aiConsent)analyzeCapture(captureId);else toast(captureHasEvidence(capture)?'已保存到收件箱。启用 AI 后可整理成知识卡。':'已保存链接。配置自动视频整理后可一键转写。');}return;
@@ -2064,7 +2179,8 @@ document.addEventListener('submit',async e=>{
     if(form.id==='daily-done-form'){ok=commit(s=>confirmDaily(s,form.dataset.id,{minutes:f.get('minutes'),note:f.get('note'),confirmed:Boolean(f.get('confirmed'))},new Date(),currentFollowRequest()));if(ok){$('#sheet').close();render();toast('已记录这次实际完成的日常活动。');}return;}
     if(form.id==='follow-along-form'){
       try{
-        const input={description:f.get('description'),isFollowAlong:Boolean(f.get('isFollowAlong')),primaryRegions:f.getAll('primaryRegions'),secondaryRegions:f.getAll('secondaryRegions'),places:f.getAll('places'),equipment:f.getAll('equipment'),equipmentKnown:Boolean(f.get('equipmentKnown')),level:f.get('level'),minutes:f.get('minutes'),recommend:Boolean(f.get('recommend'))};
+        const input={how:f.get('how'),allowAssistant:f.has('allowAssistant'),independent:true,trainingGoals:f.getAll('trainingGoals'),contexts:f.getAll('contexts'),
+          description:f.get('description'),isFollowAlong:Boolean(f.get('isFollowAlong')),primaryRegions:f.getAll('primaryRegions'),secondaryRegions:f.getAll('secondaryRegions'),places:f.getAll('places'),equipment:f.getAll('equipment'),equipmentKnown:Boolean(f.get('equipmentKnown')),level:f.get('level'),minutes:f.get('minutes'),recommend:Boolean(f.get('recommend'))};
         saveFollowAlong(structuredClone(state),form.dataset.id,input);
         ok=commit(s=>saveFollowAlong(s,form.dataset.id,input));
         if(ok){$('#sheet').close();render();toast('已保存跟练资料；打开原视频不会自动记作完成。');}

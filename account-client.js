@@ -3,7 +3,7 @@ import {validateMediaDescriptor,describeImage,imageSignatureOK} from './cloud-me
 import {validateSyncDocuments} from './sync-data.js';
 import {validateTeachingSource} from './assistant-source.js';
 export class AccountAPIError extends Error{constructor(message,code='network'){super(message);this.code=code;}}
-const ERRORS={login_required:'登录已到期，请重新输入邀请登录码。',invalid_credentials:'登录码无效或已停用。',login_rate_limited:'登录尝试过多，请稍后再试。',backup_limit:'云备份已满，请先删除不需要的旧备份。',not_found:'这份云备份已不存在，请刷新列表。',invalid_backup:'备份未通过校验，请先导出本机备份检查内容。',invalid_image:'配图校验未通过，请换图或只备份文字。',media_missing:'仍有配图未上传，请重新核对。',storage_unavailable:'云备份服务暂不可用，本机记录仍保留。'};
+const ERRORS={drop_invalid:'投递码无效、已用或已过期。',inbox_full:'收件箱已满，请处理后再投递。',bad_pack:'资料包校验未通过。',inbox_unavailable:'云端尚未启用收件箱，仍可通过文件导入。',login_required:'登录已到期，请重新输入邀请登录码。',invalid_credentials:'登录码无效或已停用。',login_rate_limited:'登录尝试过多，请稍后再试。',backup_limit:'云备份已满，请先删除不需要的旧备份。',not_found:'这份云备份已不存在，请刷新列表。',invalid_backup:'备份未通过校验，请先导出本机备份检查内容。',invalid_image:'配图校验未通过，请换图或只备份文字。',media_missing:'仍有配图未上传，请重新核对。',storage_unavailable:'云备份服务暂不可用，本机记录仍保留。'};
 Object.assign(ERRORS,{sync_unavailable:'同步数据库尚未启用，本机资料继续保留。',sync_busy:'其他设备正在提交，稍后自动重试。',sync_conflict_changed:'云端或本机版本又有修改，请重新核对。',sync_dependencies:'修改涉及关联条目或配图限额，请保留备份并核对相关内容。',sync_conflict_large:'这条冲突较大，请先导出双方版本后处理。',sync_conflict_limit:'待核对冲突过多，请先处理已有冲突。',sync_size:'同步资料达到容量限制，请先导出备份并整理范围。',invalid_sync:'同步条目未通过校验，本机与云端原资料都保留。'});
 export function validateAccountSession(value,now=Date.now()){
   const scope=validateAccountScope(value);
@@ -32,6 +32,29 @@ export function createAccountClient(base,{fetchImpl=(...args)=>fetch(...args)}={
   }
   const id=key=>{if(typeof key!=='string'||!/^\d{13}-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(key))throw Error('云备份编号无效。');return encodeURIComponent(key);};
   return {
+    async issueDrop(session,signal){
+      const grant=await call('/inbox/grants',{method:'POST',body:{confirmed:true},session,signal});
+      if(!/^xd-drop-v1\.[\w-]+\.[\w-]{43}$/.test(grant.code)||!Number.isFinite(Date.parse(grant.expiresAt)))throw Error('投递码响应无效。');
+      return grant;
+    },
+    async listInbox(session,signal){
+      const data=await call('/inbox',{session,signal});
+      if(!Array.isArray(data.items)||data.items.length>20)throw Error('收件箱列表无效。');
+      for(const row of data.items){
+        id(row.id);
+        if(!Number.isFinite(Date.parse(row.createdAt))||!Number.isSafeInteger(row.bytes)||row.bytes<1)throw Error('投递信息无效。');
+      }
+      return data;
+    },
+    async readInbox(session,key,signal){
+      const data=await call('/inbox/'+id(key),{session,signal});
+      if(data.id!==key||!data.pack)throw Error('资料包已变化，请刷新。');
+      return data;
+    },
+    async removeInbox(session,key,signal){
+      const data=await call('/inbox/'+id(key),{session,signal,method:'DELETE'});
+      if(!data.removed)throw Error('移除未确认。');
+    },
     async readTeaching(session,url,signal){return validateTeachingSource(await call('/source/read',{method:'POST',session,body:{url},signal,maxReplyBytes:100000}));},
     async login(loginCode,signal){const r=await call('/login',{method:'POST',body:{loginCode},signal});return validateAccountSession({...r.user,serviceOrigin:origin,token:r.token,expiresAt:r.expiresAt});},
     me:(session,signal)=>call('/me',{session,signal}),

@@ -1,10 +1,12 @@
+import {assistantVideoRequest} from './video-options.js';
+import {followAlongRecommendations} from './follow-along.js';
 import {planForAssistantFollowup} from './assistant-plan.js';
 import {newAssistantThread,assistantText,buildAssistantInput,validateAssistantTurn} from './assistant-core.js';
 import {buildTeachingSelection,validateTeachingSelection,teachingIntake,assistantOnlinePermission,validateResearchIntake,assistantProvidedLink} from './assistant-research.js';
 import {buildActivityIntakeInput,validateActivityIntake} from './personal-activities.js';
 import {decorateActionResult,sceneDraftFromTask,actionMaterial} from './assistant-tasks.js';
 import {activityById} from './catalog.js';
-export function createAssistantController({scope,store,getState,ask,knowledge,search,readSource,trainingPlan,onUpdate=()=>{},check=()=>true}){
+export function createAssistantController({scope,store,getState,ask,knowledge,search,readSource,trainingPlan,videoDefaults=()=>({}),canAsk=()=>true,onUpdate=()=>{},check=()=>true}){
  let thread=null,busy=false,progress='',error='',generation=0,stopped=false,saves=Promise.resolve(),abort=null;
  const valid=()=>!stopped&&check();
  const paint=()=>{if(valid())onUpdate({thread,busy,progress,error});};
@@ -68,12 +70,17 @@ export function createAssistantController({scope,store,getState,ask,knowledge,se
    const explicit=planMessageId&&thread.messages.find(m=>m.id===planMessageId&&m.planPreview&&!m.planReplacedBy&&!m.planUsed);
    if(planMessageId&&!explicit)throw Error('这套预览已变化，请从当前版本调整。');
    const cardMode=thread.context?.kind==='knowledge_card',followup=!cardMode&&trainingPlan&&(explicit||planForAssistantFollowup(thread,text));
-   thread.allowWeb=!cardMode&&assistantOnlinePermission(text,thread.allowWeb);const input=buildAssistantInput(getState(),thread,text),ticket=++generation;thread.messages.push({id:crypto.randomUUID(),role:'user',text});thread.draftText='';thread.updatedAt=new Date().toISOString();busy=true;progress=cardMode?'正在阅读这张知识卡…':'正在理解需求并查找动作库…';error='';paint();
+   thread.allowWeb=!cardMode&&assistantOnlinePermission(text,thread.allowWeb);const defaults=videoDefaults();
+   const input=buildAssistantInput(getState(),thread,text,defaults),ticket=++generation;thread.messages.push({id:crypto.randomUUID(),role:'user',text});thread.draftText='';thread.updatedAt=new Date().toISOString();busy=true;progress=cardMode?'正在阅读这张知识卡…':'正在理解需求并查找动作库…';error='';paint();
    try{
     await persist();
     if(!live(ticket))return;
+    const videoRequest=cardMode?null:assistantVideoRequest(text,input.history.filter(m=>m.role==='user').map(m=>m.text).join('\n'),defaults);
     let result;
-    if(followup)result=await makeTrainingPreview(text,followup,ticket);
+    if(!cardMode&&!canAsk()&&/跟练|视频推荐/.test(text)){
+      const local=followAlongRecommendations(getState(),videoRequest);
+      result={intent:'local_video',text:local.rows.length?'按本机收藏匹配，可选择一套跟练。':local.reason||'没有匹配的已确认跟练。可以到知识库核对原片与使用条件。'};
+    }else if(followup)result=await makeTrainingPreview(text,followup,ticket);
     else if(input.actionTask?.savedScene&&input.actionTask.editRequest)result={intent:'clarify',text:'这组动作已保存到场景，请打开场景编辑页调整，确认后更新。',savedScene:input.actionTask.savedScene,query:input.taskQuery};
     else{
       const link=cardMode?null:assistantProvidedLink(text);
@@ -86,6 +93,12 @@ export function createAssistantController({scope,store,getState,ask,knowledge,se
     if(result.intent==='find_actions'&&result.actions?.length)result={...decorateActionResult(thread,result,input.sceneHint),purposeText:[input.taskQuery,input.question].filter(Boolean).join('\n')};
     if(['find_actions','research_action'].includes(result.intent)&&!result.providedLink&&thread.allowWeb&&search){const found=await searchFor(result.query,ticket);if(!live(ticket))return;result={...result,...found,actions:result.actions};}
     if(result.intent==='describe_action'){progress='正在整理你提供的动作描述…';paint();const description=thread.messages.filter(m=>m.role==='user').slice(-4).map(m=>m.text).join('\n').slice(-4000),built=buildActivityIntakeInput(getState(),{text:description}),intake=await ask('activity-intake',built,x=>validateActivityIntake(x,built));if(!live(ticket))return;result=intake.status==='ok'?{intent:'draft',text:'已根据你提供的描述整理草稿，请核对。',query:result.query,intake}:{intent:'clarify',text:intake.question||intake.reason||'请补充能确认的具体做法。',query:result.query};}
+    const matchedRequest=result.planPreview?.request||videoRequest;
+    if(!cardMode&&!input.painMentioned&&!result.providedLink&&!result.sceneDraft&&
+      (['local_video','find_actions','training_preview','knowledge'].includes(result.intent)||result.videoPicks?.length)){
+      const rows=followAlongRecommendations(getState(),matchedRequest).rows;
+      if(rows.length)result={...result,videoRequest:matchedRequest,videoIds:rows.map(r=>r.id)};
+    }
     const message={id:crypto.randomUUID(),role:'assistant',...result};
     if(message.planPreview&&message.planPreviousId){
       const old=thread.messages.find(m=>m.id===message.planPreviousId);

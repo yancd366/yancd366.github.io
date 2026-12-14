@@ -1,3 +1,4 @@
+import {modelVideos,validateVideoPicks} from './video-options.js';
 import {TRAINING_GOALS,goalsInText,relatedActionGoals} from './training-features.js';
 // Pure helpers for AI-assisted features. The model proposes; these functions decide what it sees
 // and what is allowed back in. Nothing here calls a network service.
@@ -158,6 +159,7 @@ export function buildPlanInput(state, request, { now = new Date(), previousPlan 
       equipmentAvailable: availableEquipment(state.profile, request).map(e => equipmentLabels[e])
     },
     history: historySummary(state, now),
+    videoCandidates:useCorpus&&mode!=='none'?modelVideos({...state,settings:{...state.settings,planningReferences:{mode,selectedIds:selected}}},request):[],
     // 只送用户允许「温和参考」、仍有效的已确认观察；「仅保存」和已归档的不进上下文。
     abilityObservations:activeAssessments(state.assessments,now).filter(a=>a.recommendationUse==='gentle_preference').slice(-12).map(a=>({id:a.id,observedAt:a.observedAt,dimension:abilityDimensions[a.dimension]?.label||a.dimension,signal:abilitySignals[a.signal]||a.signal,bodyAreas:(a.bodyAreas||[]).map(x=>abilityAreas[x]||x),side:abilitySides[a.side]||'',context:a.context||'',note:clip(a.note,200),...(a.taskId?{relatedActivityIds:SELF_CHECK_TASKS.find(t=>t.id===a.taskId)?.prefers||[]}:{}),use:'温和参考：只影响安全候选内的排序'})),
     // 从全部长期知识里按相关性挑（与候选动作、今天要求的字面重合），只受字数预算限制。
@@ -177,7 +179,7 @@ export function buildPlanInput(state, request, { now = new Date(), previousPlan 
 }
 
 // refs：本次发给模型的知识条目 / 总结卡；模型在 knowledgeUsed 里点名的，只认这些。
-export function validatePlan(output, { request, profile, now = new Date(), uses = [], refs = [], method = null }) {
+export function validatePlan(output, { request, profile, now = new Date(), uses = [], refs = [], method = null, videoCandidates = [] }) {
   const errors = [], warnings = [];
   if(request.timeMode==='training'&&(!Number.isInteger(request.minutes)||request.minutes<10||request.minutes>120))return {ok:false,errors:['正式训练时长应为 10～120 分钟。'],warnings};
   const block=safetyBlock(profile,request);if(block)return {ok:true,status:'refer',reason:block,warnings};
@@ -206,6 +208,7 @@ export function validatePlan(output, { request, profile, now = new Date(), uses 
   const planned = items.reduce((n, i) => n + (Number.isInteger(i?.minutes) ? i.minutes : 0), 0);
   if (planned > request.minutes) errors.push(`动作合计 ${planned} 分钟，超过可用的 ${request.minutes} 分钟`);
   if (!(typeof output.explanation === 'string' && output.explanation.trim())) errors.push('需要 explanation');
+  const videoPicks=validateVideoPicks(output.videoPicks,videoCandidates,errors);
   const methodCheck = validateMethodReport(output.methodReport, method);
   if (!methodCheck.ok) errors.push(methodCheck.error);
   if (errors.length) return { ok: false, errors, warnings };
@@ -230,6 +233,7 @@ export function validatePlan(output, { request, profile, now = new Date(), uses 
     knowledgeUsed: (Array.isArray(output.knowledgeUsed) ? output.knowledgeUsed : []).map(id => refs.find(r => r.id === id)).filter((r, n, all) => r && all.indexOf(r) === n).slice(0, 6).map(r => ({ id: r.id, title: r.title, type: r.type || r.kind || '知识', ...(r.sourceUrl?{url:r.sourceUrl}:{}) })),
     explanation: clip(output.explanation, 400), cautions: [...(painConstraintMessage(profile,request)?[painConstraintMessage(profile,request)]:[]),...(Array.isArray(output.cautions) ? output.cautions : []).filter(c => typeof c === 'string').map(c => clip(c, 200))].slice(0, 5),
     regionCoverage,
+    ...(videoPicks.length?{videoPicks}:{}),
     ...(method ? { methodPreference: { id: method.id, title: method.title, mode: method.mode, modeLabel: method.modeLabel }, methodReport: methodCheck.report } : {})
   };
   return { ok: true, status: 'ok', plan, warnings };

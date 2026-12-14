@@ -1,3 +1,4 @@
+import {packButton} from './pack-ui.js';
 import {activities,goals,places,bodyRegions,systems,phases} from './catalog.js';
 import {LIBRARY_GROUPS,LIBRARY_SECTIONS,LIBRARY_PAGE_SIZE,inLibraryGroup,libraryRows,libraryShowsList} from './library-browse.js';
 import {esc,icon,empty} from './ui.js';
@@ -34,5 +35,5 @@ export function libraryContentHTML(s,filters,count=activities.filter(a=>!a.archi
 }
 export function libraryHTML(s,filters){
   const count=activities.filter(a=>!a.archived).length;
-  return `<div class='library-browser'><header class='library-header'><div class='library-heading-line'><h1>动作库</h1><span class='count-label'>${count} 个动作</span></div></header><label class='search library-search'>${icon('search')}<input id='activity-search' type='search' placeholder='搜索动作、部位或英文名' value='${esc(filters.search)}' aria-label='搜索动作'></label><div id="library-content">${libraryContentHTML(s,filters,count)}</div></div>`;
+  return `<div class='library-browser'><header class='library-header'><div class='library-heading-line'><h1>动作库</h1><span class='count-label'>${count} 个动作</span>${packButton('activity')}</div></header><label class='search library-search'>${icon('search')}<input id='activity-search' type='search' placeholder='搜索动作、部位或英文名' value='${esc(filters.search)}' aria-label='搜索动作'></label><div id="library-content">${libraryContentHTML(s,filters,count)}</div></div>`;
 }

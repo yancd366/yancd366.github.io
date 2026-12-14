@@ -38,9 +38,16 @@ export function validateSourceExtractions(s,known){
 }
 export function sourceTileHTML(s,c,d,body,classes='video-action-segment'){
  const state=sourceExtractionState(s,c,d),tag=classes.includes('douyin-image-item')?'figure':'section';
- const edit=`<button type="button" class="secondary" data-source-edit="${esc(c.id)}" data-source-type="${d.kind==='image_post'?'image':d.omni?'omni':'action'}" data-source-id="${esc(d.id||'')}" data-image-index="${d.kind==='image_post'&&Number.isInteger(d.imageIndex)?d.imageIndex:''}">查看 / 详细编辑</button>`;
+ const edit=`<button type="button" class="secondary" data-source-edit="${esc(c.id)}" data-source-type="${d.kind==='image_post'?'image':d.omni?'omni':'action'}" data-source-id="${esc(d.id||'')}" data-image-index="${d.kind==='image_post'&&Number.isInteger(d.imageIndex)?d.imageIndex:''}" aria-label="查看与编辑已提取动作">查看</button>`;
  if(!state.complete)return `<${tag} class="source-tile ${classes}"><span class="source-tile-status">待核对</span>${body}</${tag}>`;
  const original=body.match(/<img\b[^>]*>/)?.[0]||'',picture=state.thumbnailId?`<img class="source-saved-thumb" data-local-image="${esc(state.thumbnailId)}" alt="已保存的动作配图">`:original;
  const live=d.kind==='image_post'?c.liveVideoEvidence?.find(x=>x.imageIndex===d.imageIndex):null;
- return `<${tag} class="source-tile ${classes} is-complete"><div class="source-complete-heading"><span>✓ 已完成提取</span>${live&&live.status!=='analyzed'?'<small>动态观察仍未成功；已保存的是你核对的内容。</small>':''}<strong>本项已保存 ${state.ids.length} 个动作</strong><p>${state.activities.map(a=>esc(a.name)+(a.status==='archived'?'（已归档）':'')).join('、')}</p></div>${picture}<div class="source-tile-controls">${edit}</div><details class="source-tile-history"><summary>查看来源与重新核对</summary>${body.replace(original,'')}</details></${tag}>`;
+ const title=state.activities.map(a=>esc(a.name)+(a.status==='archived'?'（已归档）':'')).join('、');
+ return `<${tag} class="source-tile ${classes} is-complete">
+   ${picture||`<span class="source-done-mark" aria-hidden="true">✓</span>`}
+   <div class="source-complete-heading"><strong>${title}</strong><span>已完成提取${state.ids.length>1?' · '+state.ids.length+' 项':''}</span>
+     ${live&&live.status!=='analyzed'?'<small>动态观察仍未成功；已保存的是你核对的内容。</small>':''}
+   </div><div class="source-tile-controls">${edit}</div>
+   <details class="source-tile-history"><summary aria-label="查看来源与重新核对"><span>依据</span><span>收起依据</span></summary>${body.replace(original,'')}</details>
+ </${tag}>`;
 }

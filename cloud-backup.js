@@ -9,7 +9,7 @@ const SETTINGS=['aiOrganizeModel','useCorpus','planningReferences','plannerSecti
 const PRIVATE=/^(?:apikey|accesstoken|refreshtoken|sessiontoken|authorization|password|logincode|secret|credentials|accesskeyid|accesskeysecret|securitytoken|aidirect|aiconsent|ingest|cloudauth|cloudaccount|requestheaders|headers|proto|prototype|constructor)$/i;
 function scrub(value,depth=0){
   if(depth>60)throw Error('备份嵌套过深。');
-  if(typeof value==='string'&&(/\bsk-[A-Za-z0-9_-]{20,}\b|\bLTAI[A-Za-z0-9]{12,}\b|\bxd1\.u-[a-f0-9-]{36}\.[A-Za-z0-9_-]{43}\b|xd-session-v1\./.test(value)))throw Error('文字中疑似含有密钥或登录凭证，请先移除再备份。');
+  if(typeof value==='string'&&(/\bsk-[A-Za-z0-9_-]{20,}\b|\bLTAI[A-Za-z0-9]{12,}\b|\bxd1\.u-[a-f0-9-]{36}\.[A-Za-z0-9_-]{43}\b|xd-drop-v1\.|xd-session-v1\./.test(value)))throw Error('文字中疑似含有密钥或登录凭证，请先移除再备份。');
   if(Array.isArray(value))return value.map(x=>scrub(x,depth+1));
   if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).filter(([key])=>!PRIVATE.test(key.replace(/[_-]/g,''))).map(([key,item])=>[key,scrub(item,depth+1)]));
   return value;

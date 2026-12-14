@@ -1,7 +1,7 @@
 // One scroller per sheet. Keep the native form and submitter (including secondary
 // submit actions) intact. Multi-form settings and custom review bars own their layout.
 const singleForms=new Set([
-  'activity-form','book-form','capture-form','knowledge-form','knowledge-confirm-form',
+  'pack-builder','pack-review','activity-form','book-form','capture-form','knowledge-form','knowledge-confirm-form',
   'follow-along-form','video-log','scene-form','scene-confirm-form','scene-done-form',
   'scene-ai-form','scene-pool-input','manual-log-form','finish-form','session-form',
   'today-equipment-form','self-check-form','self-check-save','assessment-form',

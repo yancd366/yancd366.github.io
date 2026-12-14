@@ -63,5 +63,5 @@ export function syncDependencies(c){
   if(c.kind!=='media')for(const id of referencedImageIds(c))add('media',id);
   return [...new Set(keys)];
 }
-function referencedImageIds(c){const d=c.data;return [d?.thumbnailId,d?.source?.thumbnailId,...(d?.sourceMedia||[]).map(x=>x.thumbnailId),...(d?.items||[]).map(i=>i.activitySnapshot?.source?.thumbnailId)].filter(x=>typeof x==='string');}
+function referencedImageIds(c){const d=c.data;return [...(d?.packImageIds||[]),d?.thumbnailId,d?.source?.thumbnailId,...(d?.sourceMedia||[]).map(x=>x.thumbnailId),...(d?.items||[]).map(i=>i.activitySnapshot?.source?.thumbnailId)].filter(x=>typeof x==='string');}
 export function syncRecordTitle(row){return row?.data?.title||row?.data?.name||row?.data?.profile?.name||row?.data?.endedAt||({profile:'个人档案',settings:'偏好设置',digestedAt:'整理日期',dailyPractice:'日常偏好',media:'动作配图'}[row?.kind])||row?.id||'记录';}

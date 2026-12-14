@@ -221,7 +221,9 @@ export function applyKnowledgeCard(state,captureId,card,now=new Date()){
   const knowledge=(state.knowledge||[]).find(k=>k.id===capture.knowledgeId);
   if(!knowledge)throw new Error('找不到对应的知识卡，请刷新后重试。');
   delete knowledge.linkOnly;
-  Object.assign(knowledge,{status:'saved',title:clip(card.title,120),text:clip(card.summary,700)||card.claims.map(c=>c.text).join('；'),url:capture.rawUrl,sourceTitle:clip(capture.sourceTitle,180)||capturePlatforms[capture.platform],activityIds:card.activityLinks.map(x=>x.activityId),claims:card.claims,activityLinks:card.activityLinks,contentType:CONTENT_TYPES[card.contentType]?card.contentType:null,planPoints:Array.isArray(card.planPoints)?card.planPoints.slice(0,8):[],topics:normalizeTopics(card.topics),sourceKind:entryKind({},capture),updatedAt:date(now)});
+  // A knowledge review must not detach the user's separately saved source actions.
+  const retained=(state.activityExtractions||[]).filter(r=>r.captureId===captureId&&r.knowledgeId===knowledge.id).flatMap(r=>r.activityIds).filter(id=>knowledge.activityIds?.includes(id));
+  Object.assign(knowledge,{status:'saved',title:clip(card.title,120),text:clip(card.summary,700)||card.claims.map(c=>c.text).join('；'),url:capture.rawUrl,sourceTitle:clip(capture.sourceTitle,180)||capturePlatforms[capture.platform],activityIds:[...new Set([...retained,...card.activityLinks.map(x=>x.activityId)])],claims:card.claims,activityLinks:card.activityLinks,contentType:CONTENT_TYPES[card.contentType]?card.contentType:null,planPoints:Array.isArray(card.planPoints)?card.planPoints.slice(0,8):[],topics:normalizeTopics(card.topics),sourceKind:entryKind({},capture),updatedAt:date(now)});
   Object.assign(capture,{status:'card_created',cardDraft:null,updatedAt:date(now)});
   if(card.sourceBrief)knowledge.sourceBrief=structuredClone(card.sourceBrief);
   if(card.authorStatements)knowledge.authorStatements=structuredClone(card.authorStatements);

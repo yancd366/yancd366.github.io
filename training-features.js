@@ -1,14 +1,14 @@
 import {places,equipmentLabels} from './catalog.js';
 
 export const TRAINING_GOALS={
-  agility:'敏捷性', change_direction:'变向', footwork:'脚步协调', acceleration:'启动速度', braking:'制动',
+  coordination:'全身协调', agility:'敏捷性', change_direction:'变向', footwork:'脚步协调', acceleration:'启动速度', braking:'制动',
   strength:'力量', endurance:'耐力', mobility:'活动度', balance:'平衡', power:'爆发力', stability:'稳定性'
 };
 const patterns={
-  agility:/敏捷|灵活变向|agility/i,change_direction:/变向|改向|change of direction/i,footwork:/步法|脚步(?:协调|练习|训练|敏捷)|侧向快步|快速跨步|侧滑步|交叉步|步频|敏捷梯|footwork/i,
+  coordination:/全身协调|协调性|身体协调|动作协调|动物爬行|动物移动/,agility:/敏捷|灵活变向|agility/i,change_direction:/变向|改向|change of direction/i,footwork:/步法|脚步(?:协调|练习|训练|敏捷)|侧向快步|快速跨步|侧滑步|交叉步|步频|敏捷梯|footwork/i,
   acceleration:/启动速度|快速启动|加速训练|acceleration/i,braking:/制动|急停|减速控制|deceleration/i,
   strength:/力量|增肌|strength/i,endurance:/耐力|心肺|endurance/i,mobility:/活动度|灵活性|mobility/i,
-  balance:/平衡|balance/i,power:/爆发力|爆发训练|explosive/i,stability:/稳定性|稳定训练|stability/i
+  balance:/平衡|balance/i,power:/爆发力|爆发训练|explosive/i,stability:/稳定性|稳定训练|核心稳定|核心抗稳|躯干稳定|stability/i
 };
 const agilityFamily=['agility','change_direction','footwork','acceleration','braking'];
 export const goalsInText=text=>Object.keys(patterns).filter(key=>{

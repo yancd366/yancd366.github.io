@@ -69,6 +69,7 @@ export function normalizeStore(data){
   for(const k of s.knowledge)if(k.followAlong!=null)validateFollowAlong(k.followAlong);
   for(const k of s.knowledge){
     if(k.primaryShareUse!=null&&!['follow','actions','summary','bookmark'].includes(k.primaryShareUse))throw Error('收藏主分类无效。');
+    if(k.packImageIds!=null&&(!Array.isArray(k.packImageIds)||k.packImageIds.length>200||k.packImageIds.some(id=>!/^pack-[a-f0-9]{64}$/.test(id))))throw Error('资料包图片引用无效。');
     validateStoredTrainingFeatures(k.trainingFeatures);
     if(k.activityTrainingFeatures!=null){
       if(typeof k.activityTrainingFeatures!=='object'||Array.isArray(k.activityTrainingFeatures))throw Error('动作标签格式无效。');

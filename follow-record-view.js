@@ -22,7 +22,7 @@ export function followSummary(i,showMinutes=true){
 export function followCard(i){
   const pending=i.status!=='completed',id=esc(i.id),url=safeURL(i.followRecord.url);
   return `<article class="video-log-card">
-    <span class="small">视频跟练 · ${followSummary(i)}</span><h3>${esc(i.customName)}</h3>
+    <span class="small">视频跟练 · ${followSummary(i)}${pending&&i.followRecord.videoDurationMs?' · 原片 '+durationLabel(i.followRecord.videoDurationMs):''}</span><h3>${esc(i.customName)}</h3>
     ${i.feedback?`<p class="small">${esc(i.feedback)}</p>`:''}
     <div class="video-log-actions">${url?`<a class="text-button" href="${esc(url)}" target="_blank" rel="noopener noreferrer">原视频</a>`:''}
     <button class="secondary" data-edit-video="${id}">${pending?'记录实际跟练':'修改'}</button><button class="text-button" data-remove-video="${id}">移除</button></div>

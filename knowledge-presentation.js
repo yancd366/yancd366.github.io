@@ -45,7 +45,18 @@ export function knowledgePresentation(knowledge,capture){
 }
 export function cleanKnowledgeTitle(value){
   const original=String(value||'').trim();
-  return original.replace(/#[^\s#]+/gu,'').replace(/\s+/g,' ').trim()||original||'未命名收藏';
+  const plain=original.replace(/#[^\s#]+/gu,'').replace(/\s+/g,' ').trim()||original;
+  if(!plain)return '未命名收藏';
+  if(Array.from(plain).length<=30)return plain;
+  // Derive a display title only. The full source text remains available in the record.
+  const line=plain.split(/[。！？!；]|[⚡🧭📌🔥💪👉]/u).find(s=>s.trim().length>=5)?.trim()||plain;
+  const head=line.split(/[：:]/u)[0].trim();
+  if(head.length>=5&&head.length<=16&&head!==line){
+    const quantity=line.slice(head.length).match(/^[:：]\s*(\d+\s*(?:个动作|组动作|式|分钟))/u);
+    return quantity?head+' · '+quantity[1]:head;
+  }
+  const chars=Array.from(line);
+  return chars.length>26?chars.slice(0,25).join('').replace(/[，、：\s]+$/u,'')+'…':line;
 }
 export function knowledgeExcerpt(knowledge,capture){
   const p=knowledgePresentation(knowledge,capture);
