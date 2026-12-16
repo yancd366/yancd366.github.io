@@ -1,1 +1,0 @@
-window.WhereitisPages={"apiBase":"https://whereitis-web-lunalzfmdi.cn-hangzhou.fcapp.run","basePath":"/whereitis/","release":"a7d005e2a02c","loginUrl":"https://yancd366.github.io/whereitis/?v=a7d005e2a02c","appUrl":"https://yancd366.github.io/whereitis/app.html?v=a7d005e2a02c"};
