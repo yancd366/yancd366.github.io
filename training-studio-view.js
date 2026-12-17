@@ -55,7 +55,8 @@ export function studioWorkoutHTML(state,links,historyHTML){
   <div class="studio-queue ${c.layout}">${(c.layout==='flat'?p.items:active).map(card).join('')}</div>
   ${c.layout==='stack'&&completed.length?`<details class="studio-completed"><summary>${icon('check')} 已练完${completed.length}个 · ${esc(completed.slice(0,3).map(activityName).join('、'))}</summary>${completed.map(card).join('')}</details>`:''}
   <section class="studio-picker">
-    <label class="studio-search">${icon('search')}<input id="free-search" type="search" value="${esc(c.search||'')}" placeholder="找动作：名称或部位" aria-label="找动作"></label>
+    <div class="studio-find"><label class="studio-search">${icon('search')}<input id="free-search" type="search" value="${esc(c.search||'')}" placeholder="找动作：名称或部位" aria-label="找动作"></label>
+      ${p.pausedForDiscomfort?'':'<button type="button" class="secondary" data-action="recognize-training">拍照 / 视频</button>'}</div>
     <div class="studio-summary">
       ${p.pausedForDiscomfort?'':`<button class="secondary studio-video" data-action="video-log">${icon('plus')} 记跟练</button>`}${p.items.length?`<span>已选 ${p.items.length} · 已记 ${recorded.length} · 练完 ${done.length}</span>`:''}
       <details class="studio-preferences"><summary>训练选项</summary>

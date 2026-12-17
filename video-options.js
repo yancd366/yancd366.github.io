@@ -38,7 +38,7 @@ export function modelVideos(state,request){
     const evidence=String(r.how||r.description||card.title).trim().slice(0,350);
     if(!evidence||/https?:\/\/|sk-[\w-]{20,}|xd[-\w]*-v1\./i.test(evidence))return [];
     return [{id:r.id,evidence,title:r.title.replace(/https?:\/\/\S+/gi,'').slice(0,80),
-      seconds:Math.ceil(r.duration.ms/1000),places:r.places.map(id=>places[id]),
+      seconds:Math.ceil(r.budgetMs/1000),places:r.places.map(id=>places[id]),
       contexts:(r.contexts||[]).map(id=>VIDEO_CONTEXTS[id]),goals:r.trainingGoals.map(id=>TRAINING_GOALS[id]),
       regions:r.primaryRegions.map(id=>bodyRegions[id].label)}];
   });
@@ -73,7 +73,7 @@ export function rankedVideos(state,request,picks=[]){
 export function videoOptionsHTML(rows,{messageId='',busy=false}={}){
   if(!rows.length)return '';
   return `<div class="video-options">${rows.map(r=>`<article class="video-option">
-    <small>${r.quote?'AI 选中的跟练':'收藏中的跟练'} · ${durationLabel(r.duration.ms)}</small>
+    <small>${r.quote?'AI 选中的跟练':'收藏中的跟练'} · 原片 ${durationLabel(r.duration.ms)}${r.practiceMinutes?' · 预计实练 '+r.practiceMinutes+' 分钟':''}</small>
     <strong>${esc(r.title)}</strong>
     <p>${esc(r.reason)}</p>
     ${r.how?`<p>${esc(r.how)}</p>`:''}

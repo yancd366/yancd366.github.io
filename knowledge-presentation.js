@@ -37,9 +37,10 @@ const platforms=new Set(['douyin','xiaohongshu','bilibili']);
 export function knowledgePresentation(knowledge,capture){
   const saved=knowledge.status==='saved',manual=capture?.ingestErrorCode==='too_long'||Boolean(capture?.manualSummary);
   const id=saved?'saved':capture?.ingestStatus==='queued'?'processing':capture?.cardDraft?'review':needsVisualReview(capture)||capture?.ingestStatus==='failed'&&!manual?'attention':'pending';
+  const overview=!saved&&id==='pending'&&capture?.sourceBrief;
   const updated=saved?(capture?.ingestStatus==='queued'?'正在更新，原卡仍可查看':capture?.cardDraft?'有新草稿待核对':capture?.ingestStatus==='failed'&&!manual?'本次更新未完成，原卡已保留':''):'';
   const step=saved?3:id==='review'?2:1;
-  return {id,...KNOWLEDGE_STATES[id],action:manual&&!saved?'自己整理':KNOWLEDGE_STATES[id].action,notice:updated,
+  return {id,...KNOWLEDGE_STATES[id],...(overview?{label:'已有简介'}:{}),action:overview?'看简介':manual&&!saved?'自己整理':KNOWLEDGE_STATES[id].action,notice:updated,
     flow:Boolean(capture&&platforms.has(capture.platform)&&capture.rawUrl&&!manual&&!knowledge.linkOnly&&knowledge.primaryShareUse!=='bookmark'),
     steps:['收藏','解析','核对','入库'].map((label,index)=>({label,state:saved?'done':index<step?'done':index===step?id==='attention'?'failed':'current':'next'}))};
 }

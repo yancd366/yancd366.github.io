@@ -1,3 +1,4 @@
+import {SOURCE_FORMS} from './source-outline.js';
 import {validateFollowItem,followTotals} from './follow-record.js';
 import { initialState,safeURL } from './domain.js';
 import { publicActivities,goals,places,equipmentLabels } from './catalog.js';
@@ -80,6 +81,8 @@ export function normalizeStore(data){
     }
   }
   for(const c of s.captures||[]){
+    if(c.structure!=null&&(!Object.hasOwn(SOURCE_FORMS,c.structure.form)||typeof c.structure.form!=='string'||typeof c.structure.signature!=='string'||c.structure.signature.length>100))throw Error('作品形式无效。');
+    if(c.savedFor!=null&&(!Array.isArray(c.savedFor)||c.savedFor.length>4||c.savedFor.some(x=>!['学动作','以后跟练','记住观点','参考方案'].includes(x))))throw Error('收藏用途格式无效。');
     if(c.sourceMedia!=null){
       if(!Array.isArray(c.sourceMedia)||c.sourceMedia.length>36)throw Error('来源配图缓存格式无效。');const seen=new Set();
       for(const m of c.sourceMedia){const key=m.kind==='image_post'?`image:${m.imageIndex}`:`frame:${m.segmentId}`;if(!['image_post','video_frame'].includes(m.kind)||!/^source-[a-f0-9]{64}$/.test(m.thumbnailId)||!/^[a-f0-9-]{36}$/i.test(m.sourceJobId)||!Number.isInteger(m.sourceIndex)||m.sourceIndex<0||m.sourceIndex>11||m.kind==='image_post'&&(!Number.isInteger(m.imageIndex)||m.imageIndex<0||m.imageIndex>11)||m.kind==='video_frame'&&(!id(m.segmentId))||seen.has(key))throw Error('来源配图缓存引用无效。');seen.add(key);}

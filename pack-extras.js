@@ -1,7 +1,7 @@
 // Template and video metadata are content. No session IDs, usage counters, actual
 // weights, generated explanations, job credentials or recommendation permissions.
 import {bodyRegions,goals,places} from './catalog.js';
-import {validateFollowAlong,followAlongResource,VIDEO_CONTEXTS} from './follow-along.js';
+import {followRequirements,validateFollowAlong,followAlongResource,VIDEO_CONTEXTS} from './follow-along.js';
 import {TRAINING_GOALS,goalIds} from './training-features.js';
 import {packAssert,packId,packText,packArray,packLink} from './content-pack.js';
 
@@ -27,7 +27,7 @@ export function templateEntry(t){
 }
 export function videoEntry(v,url){
   if(!v)return null;
-  const result={version:1,how:packText(v.how,400),contexts:keys(v.contexts,VIDEO_CONTEXTS),
+  const result={version:1,...followRequirements(v),how:packText(v.how,400),contexts:keys(v.contexts,VIDEO_CONTEXTS),
     ...(v.trainingGoals?{trainingGoals:keys(v.trainingGoals,TRAINING_GOALS)}:{}),sourceUrl:packLink(v.sourceUrl),description:packText(v.description,200),
     primaryRegions:keys(v.primaryRegions,bodyRegions),secondaryRegions:keys(v.secondaryRegions,bodyRegions),
     places:keys(v.places,places),equipment:packArray(v.equipment,30),equipmentKnown:v.equipmentKnown===true,

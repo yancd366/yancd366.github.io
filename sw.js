@@ -1,15 +1,15 @@
-const CACHE='xundong-shell-v56';
+const CACHE='xundong-shell-v57';
 const ASSETS=['/','/styles.css','/app.js','/views.js','/ui.js','/domain.js','/catalog.js','/ai.js','/ai-direct.js','/skill-prompts.js','/training.js','/timing.js','/abilities.js','/knowledge.js','/creators.js','/saved-plans.js','/corpus.js','/activity-uses.js','/digest.js','/sources.js','/personal-activities.js','/media-store.js','/method-plan.js','/self-check.js','/ingest.js','/safety.js','/storage.js','/experience.js','/icon.svg','/manifest.webmanifest','/apple-touch-icon.png','/icon-192.png','/icon-512.png',...['entry','core','gym','bodyweight','convict','isometric','boxing','mobility','functional','foot-hand-rope'].map(x=>`/library/${x}.js`)];
 ASSETS.push('/account.html','/account.css','/account-config.js','/account-scope.js','/account-client.js','/account-view.js','/account-portal.js','/cloud-backup.js');
 ASSETS.push('/cloud-media.js','/source-media-cache.js');
 ASSETS.push('/sync-data.js','/sync-metadata.js','/sync-controller.js','/sync-browser.js','/sync-view.js','/sync.css');
 ASSETS.push('/free-training.js','/free-training-view.js','/free-training.css','/activity-history.js','/activity-media.js','/media-backup.js');
 ASSETS.push('/activity-review.js','/image-compression.js');
-ASSETS.push('/knowledge-presentation.js','/knowledge-cards.css');
+ASSETS.push('/collection-search.js','/knowledge-presentation.js','/knowledge-cards.css');
 ASSETS.push('/media-policy.js');
 ASSETS.push('/knowledge-notebook.js','/knowledge-image-view.js','/share-review.js','/training-features.js');
 ASSETS.push('/follow-along.js','/video-options.js','/follow-record.js','/follow-record-view.js');
-ASSETS.push('/training-duration.js','/training-add.js','/training-clips.js','/clip-evidence.js');
+ASSETS.push('/training-duration.js','/training-add.js','/training-clips.js','/clip-evidence.js','/training-identification.js','/identify-ui.js');
 ASSETS.push('/library-browse.js');
 ASSETS.push('/library-browser-view.js','/library-browser.css');
 ASSETS.push('/assistant-core.js','/assistant-store.js','/assistant-controller.js','/assistant-view.js','/assistant-knowledge-card.js','/assistant.css');
@@ -18,7 +18,7 @@ ASSETS.push('/assistant-research.js','/assistant-io.js','/assistant-tasks.js','/
 ASSETS.push('/daily-practice.js');
 ASSETS.push('/source-quality.js');
 ASSETS.push('/source-feedback.js');
-ASSETS.push('/source-brief.js');
+ASSETS.push('/topic-composer.js','/source-brief.js','/source-outline.js');
 ASSETS.push('/planner-layout.js');
 ASSETS.push('/activity-regions.js');
 ASSETS.push('/source-extractions.js');

@@ -64,6 +64,7 @@ export function trainingAddResults(state, query = '') {
 
 export function trainingAddHTML(state) {
   return `<form id="run-add-form" data-plan="${esc(state.draft.id)}">
+    <button type="button" class="secondary full" data-action="recognize-training">拍照或视频识别</button>
     <label>找动作<input id="run-add-search" type="search" placeholder="名称、别名或部位"></label>
     <label>添加到<select name="position"><option value="next">下一项</option><option value="end">清单末尾</option></select></label>
     <p class="notice error" data-run-add-error hidden></p>

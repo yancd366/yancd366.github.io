@@ -1,3 +1,4 @@
+import {collectionIndex,searchCollection,lookupIntent} from './collection-search.js';
 import {assistantVideoRequest} from './video-options.js';
 import {followAlongRecommendations} from './follow-along.js';
 import {planForAssistantFollowup} from './assistant-plan.js';
@@ -76,8 +77,15 @@ export function createAssistantController({scope,store,getState,ask,knowledge,se
     await persist();
     if(!live(ticket))return;
     const videoRequest=cardMode?null:assistantVideoRequest(text,input.history.filter(m=>m.role==='user').map(m=>m.text).join('\n'),defaults);
+    // Local matches are display-only. Store IDs, never forward an inbox entry to the chat model.
+    const offline=!canAsk();
+    const hits=cardMode||followup||input.actionTask?.editRequest||/https?:\/\//i.test(text)?[]:
+      searchCollection(collectionIndex(getState()),text).slice(0,4);
+    const local=hits.map(h=>({id:h.id,field:h.label,others:h.ids.filter(id=>id!==h.id)}));
     let result;
-    if(!cardMode&&!canAsk()&&/跟练|视频推荐/.test(text)){
+    if(!cardMode&&!followup&&!input.actionTask?.editRequest&&lookupIntent(text,thread.context,hits.length,offline)){
+      result={intent:'local_collection',text:hits.length?'找到这些收藏，点标题可核对原文。':'没有找到匹配的收藏，可以试试作者、器械或部位。',local};
+    }else if(!cardMode&&!canAsk()&&/跟练|视频推荐/.test(text)){
       const local=followAlongRecommendations(getState(),videoRequest);
       result={intent:'local_video',text:local.rows.length?'按本机收藏匹配，可选择一套跟练。':local.reason||'没有匹配的已确认跟练。可以到知识库核对原片与使用条件。'};
     }else if(followup)result=await makeTrainingPreview(text,followup,ticket);
@@ -89,7 +97,22 @@ export function createAssistantController({scope,store,getState,ask,knowledge,se
     if(!result||!live(ticket))return;
     if(result.handoff==='plan'&&trainingPlan){result=await makeTrainingPreview(text,null,ticket);if(!result||!live(ticket))return;}
     if(result.handoff==='scene'){result={intent:'scene_review',text:'先核对要加入的动作与场景设置，确认后才保存。',query:result.query,sceneDraft:sceneDraftFromTask(thread,text,getState())};}
-    if(result.intent==='knowledge'&&knowledge){progress='正在查阅你允许参考的知识…';paint();result={...result,...await knowledge(result.query)};if(ticket!==generation||!valid())return;}
+    if(result.intent==='knowledge'&&knowledge){
+      progress='正在查阅已入库的知识…';paint();
+      try{
+        const answer=await knowledge(result.query);
+        // Show direct links to cited cards even if the model shortened a conversational question.
+        const cards=new Set(getState().knowledge.filter(k=>k.status==='saved'&&!k.linkOnly).map(k=>k.id));
+        const cited=new Set((answer.knowledgeAnswer?.answer||[]).flatMap(row=>(row.sources||[]).map(s=>s.id)).filter(id=>cards.has(id)));
+        const references=[...[...cited].map(id=>({id,field:'引用来源',others:[]})),...local.filter(r=>!cited.has(r.id))].slice(0,4);
+        result={...result,...answer,local:references};
+        if(local.length&&answer.knowledgeAnswer?.status==='empty')result.text='已入库的知识不足以回答。以下收藏可供回看。';
+      }catch(err){
+        if(!local.length)throw err;
+        result={intent:'local_collection',local,text:'AI 回答未完成。可以先查看本机找到的收藏。'};
+      }
+      if(!live(ticket))return;
+    }
     if(result.intent==='find_actions'&&result.actions?.length)result={...decorateActionResult(thread,result,input.sceneHint),purposeText:[input.taskQuery,input.question].filter(Boolean).join('\n')};
     if(['find_actions','research_action'].includes(result.intent)&&!result.providedLink&&thread.allowWeb&&search){const found=await searchFor(result.query,ticket);if(!live(ticket))return;result={...result,...found,actions:result.actions};}
     if(result.intent==='describe_action'){progress='正在整理你提供的动作描述…';paint();const description=thread.messages.filter(m=>m.role==='user').slice(-4).map(m=>m.text).join('\n').slice(-4000),built=buildActivityIntakeInput(getState(),{text:description}),intake=await ask('activity-intake',built,x=>validateActivityIntake(x,built));if(!live(ticket))return;result=intake.status==='ok'?{intent:'draft',text:'已根据你提供的描述整理草稿，请核对。',query:result.query,intake}:{intent:'clarify',text:intake.question||intake.reason||'请补充能确认的具体做法。',query:result.query};}
@@ -105,7 +128,7 @@ export function createAssistantController({scope,store,getState,ask,knowledge,se
       if(old)old.planReplacedBy=message.id;
     }
     if(message.planPreview)thread.activeActionMessageId=null;
-    if(message.actions?.length){thread.activeActionMessageId=message.id;if(message.previousActionMessageId){const old=thread.messages.find(m=>m.id===message.previousActionMessageId);if(old)old.supersededBy=message.id;}}else if(['knowledge','research_action','draft','handoff','find_actions'].includes(message.intent))thread.activeActionMessageId=null;thread.messages.push(message);thread.updatedAt=new Date().toISOString();await persist();
+    if(message.actions?.length){thread.activeActionMessageId=message.id;if(message.previousActionMessageId){const old=thread.messages.find(m=>m.id===message.previousActionMessageId);if(old)old.supersededBy=message.id;}}else if(['knowledge','local_collection','research_action','draft','handoff','find_actions'].includes(message.intent))thread.activeActionMessageId=null;thread.messages.push(message);thread.updatedAt=new Date().toISOString();await persist();
    }catch(e){if(ticket===generation&&valid()){error=e.message||'这次未完成，可继续描述或重试。';thread.draftText=text;await persist().catch(()=>{});}}
    finally{if(ticket===generation&&valid()){busy=false;progress='';paint();}}
   },

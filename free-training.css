@@ -66,3 +66,27 @@
 .studio-item-head>.studio-disclosure-icon{flex:none;width:16px;height:16px;color:var(--muted)}
 .studio-item-head[aria-expanded=true]>.studio-disclosure-icon{transform:rotate(90deg)}
 body:has(.studio-dock) #toast {bottom:auto;top:calc(12px + env(safe-area-inset-top))}
+.studio-find{display:flex;align-items:center;gap:8px;min-width:0}
+.studio-find .studio-search{flex:1;min-width:0;margin:0}
+.studio-find .secondary{flex-shrink:0;min-height:46px;font-size:13px;padding:8px 11px}
+#identify-form .sheet-fields{gap:9px}
+#identify-form .sheet-actions button{margin:0;width:100%}
+#identify-form:has(.identify-device) .identify-frames img{max-height:12vh}
+#identify-form>*,#identify-form [data-recognized]{min-width:0}
+#identify-form [hidden]{display:none}
+#identify-form p{margin:0;line-height:1.55;font-size:14px}
+.identify-pickers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.identify-pickers .clip-picker{padding:9px 4px;min-height:44px;font-size:14px}
+.identify-frames{display:flex;align-items:center;gap:4px}
+.identify-frames figure{margin:0;min-width:0;flex:1}
+.identify-frames img{border-radius:8px;width:100%;display:block;background:#172c28;object-fit:contain;max-height:20vh}
+.identify-frames figcaption{font-size:11px;color:var(--muted);text-align:center}
+#identify-form label.identify-choice{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);padding:12px;border-radius:12px;margin:8px 0;cursor:pointer;overflow-wrap:anywhere}
+#identify-form .identify-choice:has(:checked){background:#ecf6f0;border-color:#3d7768}
+#identify-form .identify-choice input{width:18px;height:18px;flex-shrink:0;margin:2px 0}
+.identify-choice small{display:block;line-height:1.6;color:var(--muted)}
+#identify-form .identify-device{font-size:16px;margin-bottom:8px}
+
+#identify-form .identify-definition{color:var(--text);font-size:13px;margin-top:4px}
+#identify-form details>summary{cursor:pointer;min-height:40px;padding-block:9px}
+#identify-form .identify-compare {border-top:1px solid var(--line);margin-top:6px}

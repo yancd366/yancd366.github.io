@@ -1,9 +1,21 @@
 import {choiceGroup,esc,icon} from './ui.js';
 import {safeURL} from './domain.js';
 import {splitSharedText,capturePlatform} from './knowledge.js';
-import {durationLabel,followAlongResource} from './follow-along.js';
-import {buildFollowItem,FOLLOW_COMPLETION,followTotals} from './follow-record.js';
+import {durationLabel,followAlongDuration,followAlongResource} from './follow-along.js';
+import {followURL,buildFollowItem,FOLLOW_COMPLETION,followTotals} from './follow-record.js';
 
+// A one-off record can point back to an unreviewed share. It cannot opt that
+// share into recommendation and it cannot borrow an edited link's runtime.
+export function onceSource(state,id){
+  const k=state.knowledge.find(k=>k.id===id);
+  if(!k)return null;
+  const c=state.captures.find(x=>x.knowledgeId===id);
+  const url=followURL(k.url||c?.rawUrl);
+  if(!url)return null;
+  const aligned=!c?.rawUrl||url===followURL(c.rawUrl);
+  const title=k.status==='inbox'&&aligned&&c?.sourceBrief?.title||k.title||'视频跟练';
+  return {knowledgeId:id,title:title.slice(0,120),url,videoDurationMs:aligned&&!c?.imageAnalysis?followAlongDuration(k,c).ms:null};
+}
 export function savedVideos(state){
   const captures=new Map(state.captures.map(c=>[c.knowledgeId,c]));
   return state.knowledge.flatMap(k=>{

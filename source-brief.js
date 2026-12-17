@@ -6,16 +6,51 @@ export const AUTHOR_KINDS={effect:'作者声称的效果',instruction:'做法与
 const txt=(x,max)=>typeof x==='string'?x.trim().slice(0,max):'';
 const refs=(items,pieces)=>Array.isArray(items)?items.slice(0,6).flatMap(r=>{const quote=txt(r?.evidenceQuote,500),piece=pieces.find(p=>p.id===r?.evidenceId&&quote&&p.text.includes(quote));return piece?[{evidenceId:piece.id,evidenceQuote:quote,evidenceKind:piece.kind,evidenceSource:piece.evidenceSource||'user',...(piece.startMs!=null?{startMs:piece.startMs,endMs:piece.endMs}:{}),...(piece.imageIndex!=null?{imageIndex:piece.imageIndex}:{})}]:[]}):[];
 export function evidenceSignature(pieces){const text=JSON.stringify(pieces.map(p=>[p.id,p.kind,p.text,p.startMs,p.endMs]));let hash=2166136261;for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),16777619);return `${text.length}:${hash>>>0}`;}
-export function buildSourceBriefInput(input){return {source:input.source,evidence:input.evidence,types:BRIEF_TYPES,futureUses:FUTURE_USES,trainingFeatureVocabulary,existingTopics:input.existingTopics||[],limits:{summaryCharacters:160,maxTags:5}};}
+// Give the model bounded, addressable portions of the original evidence. Quotes are
+// copied locally. A key never authorizes a new string or turns an observation into speech.
+function selections(pieces){
+ const result=[];
+ for(const piece of pieces){
+  const text=typeof piece?.text==='string'?piece.text.trim():'';
+  let offset=0;
+  while(offset<text.length){
+   let end=Math.min(text.length,offset+260);
+   if(end<text.length){
+    const cut=Math.max(...['。','！','？','\n','，',' '].map(ch=>text.lastIndexOf(ch,end-1)));
+    if(cut>offset+75)end=cut+1;
+    if(/[\uD800-\uDBFF]/.test(text[end-1]))end--;
+   }
+   const segment=text.slice(offset,end).trim();
+   if(segment)result.push({...piece,text:segment,quoteKey:'q'+(result.length+1)});
+   offset=end;
+  }
+ }
+ return result;
+}
+export function buildSourceBriefInput(input){
+ return {source:input.source,evidence:selections(input.evidence),types:BRIEF_TYPES,futureUses:FUTURE_USES,trainingFeatureVocabulary,existingTopics:input.existingTopics||[],limits:{summaryCharacters:160,maxTags:5}};
+}
+function selectedQuotes(brief,pieces){
+ if(!Object.hasOwn(brief,'quoteKeys'))return brief.references;
+ if(brief.references!=null||!Array.isArray(brief.quoteKeys)||brief.quoteKeys.length>6)return null;
+ const options=new Map(selections(pieces).map(p=>[p.quoteKey,p]));
+ return [...new Set(brief.quoteKeys)].map(key=>{
+  const piece=options.get(key);
+  return piece?{evidenceId:piece.id,evidenceQuote:piece.text}:null;
+ });
+}
 const DETAIL_FOCUS={training_idea:'优先提炼观点、作者说法与证据；没有动作不生成动作清单。',movement_demo:'优先整理完整动作做法和来源提示；左右侧、准备和回位不拆成新的独立观点。',training_plan:'优先整理明确的目标、频率、训练日、顺序和剂量；不是个人训练处方。',follow_along:'优先总结训练范围与流程，保留原视频跟练用途；不强制逐个提取动作。',mixed:'分别保留知识观点与来源方案，动作提取留作用户按需操作。'};
 export function buildSourceDetailInput(input,brief){return {...input,...(brief?{sourceBrief:brief}:{}),organizationFocus:DETAIL_FOCUS[brief?.primaryType]||'独立读取原材料，判断内容类型后整理，不为凑字段编造。'};}
 export function validateSourceBrief(output,pieces){
  if(output?.status==='clarify')return txt(output.question,220)?{ok:true,status:'clarify',question:txt(output.question,220)}:{ok:false,errors:['请说明缺少哪些来源材料。']};
  const b=output?.brief;
  if(output?.status!=='ok'||!b||!txt(b.title,60)||!txt(b.summary,300)||!Object.hasOwn(BRIEF_TYPES,b.primaryType))return {ok:false,errors:['简介需要标题、简短摘要和有效内容类型。']};
- const references=refs(b.references,pieces);
- if(!references.length||references.length!==(b.references||[]).length)return {ok:false,errors:['简介需要逐字对应现有材料的来源依据。']};
- if(/诊断|治愈|根治|治疗|矫正/.test(b.summary))return {ok:false,errors:['简介不能转述为医学承诺；作者原话可单独放作者说法。']};
+ if(Array.isArray(b.quoteKeys)&&b.quoteKeys.length>6)return {ok:false,errors:['简介引用超过 6 条，请只概括核心主题和两个示例。']};
+ const selected=selectedQuotes(b,pieces);
+ if(!Array.isArray(selected)||selected.some(x=>!x))return {ok:false,errors:['简介的来源编号无效。']};
+ const references=refs(selected,pieces);
+ if(!references.length||references.length!==selected.length)return {ok:false,errors:['简介需要逐字对应现有材料的来源依据。']};
+ if(/导致|引发|根源是|造成|诊断|治愈|根治|治疗|矫正|(?:解决|消除|缓解|改善|预防|摆脱).{0,9}(?:疼|痛|失眠|松弛|下垂|耷拉)|保证.{0,5}(?:减脂|瘦身|增肌)/.test([b.title,b.summary,...(Array.isArray(b.tags)?b.tags:[])].join(' ')))return {ok:false,errors:['简介不写因果或医学承诺。可把作者原话单独放在作者说法中。']};
  const list=(x,max,n)=>Array.isArray(x)?[...new Set(x.filter(v=>typeof v==='string').map(v=>txt(v,n)).filter(Boolean))].slice(0,max):[];
  const trainingFeatures=validateTrainingFeatures(b.trainingFeatures,pieces);
  return {ok:true,status:'ok',brief:{version:1,title:txt(b.title,60),summary:txt(b.summary,300),primaryType:b.primaryType,secondaryTypes:list(b.secondaryTypes,2,30).filter(v=>Object.hasOwn(BRIEF_TYPES,v)&&v!==b.primaryType),tags:list(b.tags,5,16),bodyRegions:list(b.bodyRegions,5,16),futureUses:list(b.futureUses,4,20).filter(v=>Object.hasOwn(FUTURE_USES,v)),uncertainties:list(b.uncertainties,3,160),references,...(Object.keys(trainingFeatures).length?{trainingFeatures}:{}),evidenceSignature:evidenceSignature(pieces)}};

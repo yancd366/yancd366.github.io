@@ -36,7 +36,7 @@ async function decodedImage(blob){
   return {image,width:image.naturalWidth,height:image.naturalHeight,close:()=>URL.revokeObjectURL(url)};
 }
 
-export async function compressActivityImage(blob){
+export async function compressActivityImage(blob,options={}){
   if(!(blob instanceof Blob)||!blob.size)throw new Error('没有可保存的图片。');
   if(blob.size>MAX_IMAGE_INPUT_BYTES)throw new Error('请选择 20 MB 以内的图片。');
   const decoded=await decodedImage(blob),canvas=document.createElement('canvas');
@@ -45,5 +45,5 @@ export async function compressActivityImage(blob){
     const context=canvas.getContext('2d',{alpha:false});if(!context)throw new Error('当前浏览器无法处理图片。');
     context.fillStyle='#fff';context.fillRect(0,0,width,height);context.drawImage(decoded.image,0,0,width,height);
     return new Promise((resolve,reject)=>{try{canvas.toBlob(resolve,type,quality);}catch{reject(new Error('图片编码失败，请换一张截图。'));}});
-  });}finally{decoded.close();}
+  },options);}finally{decoded.close();}
 }

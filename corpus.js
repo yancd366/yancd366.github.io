@@ -95,13 +95,25 @@ export function summariesForPlan(state, { text = '', budget = 2500, selectedIds 
 }
 
 // ---------- 问我的知识库 ----------
+// Do not transmit a card merely because both the question and a title say
+// "视频", "练习" etc. Only score the substantive terms in confirmed content.
+const askTerms = text => {
+  const normalized=squash(text).replace(/敏捷梯|软梯/g,'绳梯').replace(/步伐|步法/g,'脚步');
+  const fragments=normalized.split(/我的收藏|知识库|之前|原来|哪些|视频|作者|老师|练习|动作|训练|讲了|提到|说了|什么|那个|那条|总结|归纳|帮我|可以|怎么|为何|如何|建议|收藏|已入库|介绍|相关|问题|关于/g);
+  return new Set(fragments.flatMap(part=>[...grams(part)]));
+};
+function askOverlap(text,want){
+  const matched=overlap(askTerms(text),want);
+  return matched>=Math.max(1,Math.ceil(want.size/4))?matched:0;
+}
 export function buildKnowledgeAskInput(state, question, { budget = 10000, now = new Date() } = {}) {
-  const q = clip(question, 500), want = grams(q);
-  const rows = corpusEntries(state).map(e => ({ e, score: overlap(grams(entryText(e)), want) }));
+  const q = clip(question, 500), want = askTerms(q);
+  const transcribed=new Set(state.knowledge.filter(k=>k.claims?.length&&k.claims.every(c=>['asr_transcript','platform_subtitle'].includes(c.evidenceKind))).map(k=>k.id));
+  const rows = corpusEntries(state).map(e => ({ e, score: askOverlap([e.source.name,entryText(e),...e.claims.map(c=>c.quote)].join(' '),want) }));
   const hit = rows.filter(x => x.score > 0).sort((a, b) => b.score - a.score).map(x => x.e);
-  const entries = pack(hit, budget * 0.75, e => ({ id: e.id, title: clip(e.title, 120), kind: SOURCE_KINDS[e.kind], ...(lowTrust(e.trust) ? { trust: TRUST_LEVELS[e.trust] } : {}), source: e.source.name, topics: e.topics,
+  const entries = pack(hit, budget * 0.75, e => ({ id: e.id, title: clip(e.title, 120), kind: SOURCE_KINDS[e.kind], ...(transcribed.has(e.id)?{trust:'字幕或语音转写（名称和计数待核对）'}:lowTrust(e.trust) ? { trust: TRUST_LEVELS[e.trust] } : {}), source: e.source.name, topics: e.topics,
     points: e.claims.length||e.planPoints.length ? [...e.claims,...e.planPoints].map(c => ({ text: clip(c.text, 300), quote: clip(c.quote, 300) })) : [{ text: clip(e.summary, 500), quote: '' }] }));
-  const sums = summaryCards(state, false).map(c => ({ c, score: overlap(grams([c.title, c.by, ...c.principles.map(p => p.text)].join(' ')), want) })).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+  const sums = summaryCards(state, false).map(c => ({ c, score: askOverlap([c.title, c.by, ...c.principles.map(p => p.text)].join(' '),want) })).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
   const summaries = pack(sums.map(x => x.c), budget * 0.25, c => ({ id: c.id, type: c.type, title: clip(c.title, 120), by: c.by, principles: c.principles.map(p => ({ text: clip(p.text, 300), quotes: (p.sources || []).map(s => clip(s.quote, 200)) })) }));
   return { today: now.toISOString().slice(0, 10), question: q, entries, summaries, totalEntries: corpusEntries(state).length, limits: { maxPoints: 6, maxSourcesPerPoint: 3 } };
 }

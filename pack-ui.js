@@ -1,3 +1,4 @@
+import {composeTopic} from './topic-composer.js';
 import {createInbox} from './pack-inbox.js';
 import {addPackImages,attachPackImages} from './pack-images.js';
 import {readScopedImage,saveVerifiedScopedImage} from './media-store.js';
@@ -69,11 +70,12 @@ function reviewRow(p,i){
 export function createPackUI({getState,getMediaScope,showModal,commit,render,toast}){
   const sheet=document.getElementById('sheet');
   const inbox=createInbox({showModal,receive,toast});
-  let delivery=null;
+  let delivery=null,composing=false,topicName='';
   let rows=[],tab,selected,prepared,review,received,includeImages,includeVideo,missing;
   const query=s=>sheet.querySelector(s);
   function open(start){
     showModal('资料包',`<div class="pack-menu">
+      <button class="secondary full" data-compose-start>对照观点与编排动作</button>
       <button class="primary full" data-pack-create="${start}">多选并分享</button>
       <p>只分享勾选内容，不含训练历史、档案、心得和账号设置。</p>
       <label class="secondary full">接收资料包<input id="pack-file" type="file" accept=".json,application/json"></label>
@@ -85,7 +87,7 @@ export function createPackUI({getState,getMediaScope,showModal,commit,render,toa
   function tally(form,count){
     const button=form.querySelector('.sheet-actions button.primary');
     button.disabled=!count;
-    button.textContent=(form.id==='pack-builder'?'预览资料包':'确认选中内容')+' · '+count+' 项';
+    button.textContent=(form.id==='pack-builder'?(composing?'对照与编排':'预览资料包'):'确认选中内容')+' · '+count+' 项';
   }
   function refresh(){
     const q=query('#pack-query').value.trim().toLowerCase();
@@ -97,22 +99,24 @@ export function createPackUI({getState,getMediaScope,showModal,commit,render,toa
     query('[data-pack-all]').textContent='选中本页 '+matches.length+' 项';
     tally(query('#pack-builder'),selected.size);
   }
-  function builder(start,restore=false){
+  function builder(start,restore=false,topic=false){
+    composing=topic;
     if(!restore){
       includeImages=false;includeVideo=true;
-      rows=packRows(getState()).map((r,index)=>({...r,index}));
+      rows=packRows(getState()).filter(row=>!composing||row.kind!=='template'&&(row.kind!=='knowledge'||!getState().knowledge.find(k=>k.id===row.id)?.linkOnly)).map((r,index)=>({...r,index}));
       selected=new Set();tab=Object.hasOwn(tabs,start)?start:'knowledge';
       if(tab==='activity'&&!rows.some(x=>x.kind===tab))tab='public';
     }
-    showModal('挑选分享内容',`<form id="pack-builder">
-      <label>资料包名称<input name="title" maxlength="80" required value="${esc(restore?prepared.name:'我的运动专题')}"></label>
-      <div class="pack-flags"><label><input type="checkbox" name="videos" ${includeVideo?'checked':''}>附跟练资料</label>
+    showModal(composing?'选择已核对的来源或动作':'挑选分享内容',`<form id="pack-builder">
+      <label>${composing?'专题或方案名称':'资料包名称'}<input name="title" maxlength="${composing?60:80}" required value="${esc(composing?topicName:restore?prepared.name:'我的运动专题')}"></label>
+      ${composing?'<p class="small muted">可选多位作者的知识卡作对照，也可直接挑选动作编成一套训练。</p>':''}
+      <div class="pack-flags" ${composing?'hidden':''}><label><input type="checkbox" name="videos" ${includeVideo?'checked':''}>附跟练资料</label>
       <label><input type="checkbox" name="images" ${includeImages?'checked':''}>附本机配图</label></div>
-      <div class="pack-tabs">${Object.keys(tabs).map(id=>tabButton(id,tab)).join('')}</div>
+      <div class="pack-tabs">${Object.keys(tabs).filter(id=>!composing||id!=='template').map(id=>tabButton(id,tab)).join('')}</div>
       <input type="search" id="pack-query" aria-label="搜索资料" placeholder="搜索名称或内容">
       <div class="pack-bulk"><button type="button" class="text-button" data-pack-all></button>
         <button type="button" class="text-button" data-pack-none>全部清空</button></div>
-      <button type="button" class="text-button" data-pack-related>一并选中关联的个人动作</button>
+      <button type="button" class="text-button" ${composing?'hidden':''} data-pack-related>一并选中关联的个人动作</button>
       <div class="pack-options"></div>
       <button type="submit" class="primary full">预览资料包</button>
     </form>`);
@@ -181,6 +185,7 @@ export function createPackUI({getState,getMediaScope,showModal,commit,render,toa
   sheet.addEventListener('click',async e=>{
     const b=e.target.closest('button');if(!b)return;
     const d=b.dataset;
+    if('composeStart' in d){topicName='我的运动专题';builder('knowledge',false,true);return;}
     if(d.packCreate)builder(d.packCreate);
     if(d.packTab){tab=d.packTab;query('#pack-query').value='';refresh();}
     if('packAll' in d){for(const el of sheet.querySelectorAll('[data-pack-row]'))selected.add(Number(el.dataset.packRow));refresh();}
@@ -224,6 +229,21 @@ export function createPackUI({getState,getMediaScope,showModal,commit,render,toa
       const f=new FormData(form),before=getState(),scope=getMediaScope();
       const read=id=>readScopedImage(scope,id);
       const current=()=>form.isConnected&&sheet.open&&before===getState()&&scope===getMediaScope();
+      if(form.id==='pack-builder'&&composing){
+        topicName=String(f.get('title')||'').trim();
+        composeTopic({selection:[...selected].map(i=>rows[i]),title:topicName,getState,showModal,commit,render,
+          back:()=>builder(tab,true,true),
+          share:(kept,name)=>{
+            builder(kept.knowledge.length?'knowledge':'template');
+            for(const r of rows){
+              const ids=r.kind==='knowledge'?kept.knowledge:r.kind==='template'?kept.templates:kept.activities;
+              if(ids.includes(r.id))selected.add(r.index);
+            }
+            query('#pack-builder [name=title]').value=name;
+            query('[data-pack-related]').click();
+          }});
+        return;
+      }
       if(form.id==='pack-builder'){
         includeImages=f.has('images');includeVideo=f.has('videos');
         const bundle=buildSelection(before,rows.filter(r=>selected.has(r.index)),f.get('title'),includeVideo);

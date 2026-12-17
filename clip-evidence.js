@@ -1,7 +1,7 @@
 // Model input/output contracts for locally sampled frames. No video bytes or audio.
-export function clipObservationMessages(prompt, input) {
+export function clipObservationMessages(prompt, input, photo=false) {
   const frames = input?.frames;
-  if (!Array.isArray(frames) || frames.length < 2 || frames.length > 5 || frames.some((frame,index) =>
+  if (!Array.isArray(frames) || frames.length < (photo?1:2) || frames.length > 5 || frames.some((frame,index) =>
     !Number.isInteger(frame?.atMs) || frame.atMs < 0 || frame.atMs > 20100 || index>0 && frame.atMs<=frames[index-1].atMs ||
     typeof frame.jpeg!=='string' || frame.jpeg.length>300000 || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(frame.jpeg)
   )) throw Error('视频取样图片无效。');

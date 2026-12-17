@@ -1,7 +1,7 @@
 // One scroller per sheet. Keep the native form and submitter (including secondary
 // submit actions) intact. Multi-form settings and custom review bars own their layout.
 const singleForms=new Set([
-  'pack-builder','pack-review','activity-form','book-form','capture-form','knowledge-form','knowledge-confirm-form',
+  'compose-topic','pack-builder','pack-review','activity-form','book-form','capture-form','knowledge-form','knowledge-confirm-form',
   'follow-along-form','video-log','scene-form','scene-confirm-form','scene-done-form',
   'scene-ai-form','scene-pool-input','manual-log-form','finish-form','session-form',
   'today-equipment-form','self-check-form','self-check-save','assessment-form',
@@ -9,7 +9,7 @@ const singleForms=new Set([
   'observation-form','digest-confirm-form','method-confirm-form','source-feedback-form',
   'share-features-form','ingest-settings-form','daily-settings-form','daily-done-form',
   'share-batch-picker','series-edit-form','recorded-set-edit-form','studio-superset-form',
-  'training-clip-form','action-source-form','action-goals-form','search-confirm-form'
+  'identify-form','training-clip-form','action-source-form','action-goals-form','search-confirm-form'
 ]);
 
 export function layoutSheet(dialog){

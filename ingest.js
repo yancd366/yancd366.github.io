@@ -63,9 +63,9 @@ async function api(path,config,{method='GET',body,fetchImpl=fetch,timeoutMs=1800
   return data;
 }
 
-export async function submitIngest(capture,config,{force=false,...options}={}){
+export async function submitIngest(capture,config,{force=false,briefOnly=false,...options}={}){
   if(!supportedAutoCapture(capture))throw new Error('目前自动整理支持公开的抖音、小红书和 B 站视频。');
-  const data=await api('/v1/ingest',config,{...options,method:'POST',body:{url:capture.rawUrl,force:Boolean(force)}});
+  const data=await api('/v1/ingest',config,{...options,method:'POST',body:{url:capture.rawUrl,force:Boolean(force),...(briefOnly?{briefOnly:true}:{})}});
   if(data.status!=='accepted'||!/^[a-f0-9-]{36}$/i.test(data.jobId||''))throw new Error('云端没有返回有效的任务编号。');
   return data.jobId;
 }
@@ -136,13 +136,14 @@ export function applyIngestResult(state,captureId,result,now=new Date()){
     capture.imageAnalysis=imagePostProvider?{provider:result.analysis.provider,evidenceTrust:'workflow_model',model:String(result.analysis?.model||'').slice(0,80),imagesAnalyzed:imageEvidence.length,liveVideoCount:liveVideoEvidence.length,liveVideosAnalyzed:liveVideoEvidence.filter(v=>v.status==='analyzed').length,liveVideoModelCalls:liveVideoEvidence.filter(v=>v.modelInvoked).length,liveVideoModelTokenUsage:liveVideoEvidence.reduce((sum,v)=>{if(v.modelTokenUsage)for(const[k,n]of Object.entries(v.modelTokenUsage))sum[k]=(sum[k]||0)+n;return sum;},{}),createdAt:now.toISOString()}:null;
     const checked=result.cardDraft?validateKnowledgeImport({status:'ok',card:result.cardDraft},capture):null;
     capture.cardDraft=checked?.ok?checked.card:null;
-    capture.ingestWarning=String(result.workflowWarning||(!capture.cardDraft?result.cardError||'逐字稿已保存，知识卡可在 App 内重新整理。':'')).slice(0,500);
+    capture.ingestWarning=String(result.workflowWarning||(!capture.cardDraft&&!capture.sourceBrief?result.cardError||'逐字稿已保存，知识卡可在 App 内重新整理。':'')).slice(0,500);
     const knowledge=state.knowledge.find(k=>k.id===capture.knowledgeId);
     if(knowledge&&knowledge.status==='inbox'){
       knowledge.title=capture.resolvedSource.title||knowledge.title;
       knowledge.sourceTitle=capture.resolvedSource.creatorName||knowledge.sourceTitle;
       const noteOnly=result.analysis?.provider==='note_text',imageOnly=imagePostProvider;
       knowledge.text=capture.cardDraft?(imageOnly?'图文图片已完成 AI 观察，知识卡草稿等待你核对。':noteOnly?'笔记正文已整理成知识卡草稿，等待你核对。':'视频已解析，知识卡草稿等待你核对。'):imageOnly?'图文图片已完成 AI 观察，可再次尝试整理知识卡。':hasTranscript?'视频已转成文字，可再次尝试整理知识卡。':noteOnly?'笔记正文已保存，可整理成知识卡。':'视频画面已解析，可再次尝试整理知识卡。';
+      if(capture.sourceBrief&&!capture.cardDraft)knowledge.text='已有 AI 简介和检索词。可按需整理观点或动作。';
       knowledge.updatedAt=now.toISOString();
     }
   }
