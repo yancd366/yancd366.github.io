@@ -1,5 +1,13 @@
+import {checkTemporaryKey,checkActivityMatch} from './training-identity.js';
 import {SOURCE_FORMS} from './source-outline.js';
-import {validateFollowItem,followTotals} from './follow-record.js';
+import {validateTopics} from './specialties.js';
+import {validateExperiences} from './experiences.js';
+import {validateCorrection} from './corrections.js';
+import {validateRevisions} from './template-versions.js';
+import {checkFocusSegments} from './clip-window.js';
+import {validatePlanDecision} from './plan-adjustments.js';
+import {validateReceipt,validateDecision} from './review-receipt.js';
+import {validateFollowItem,followTotals,followURL} from './follow-record.js';
 import { initialState,safeURL } from './domain.js';
 import { publicActivities,goals,places,equipmentLabels } from './catalog.js';
 import { validateSets } from './training.js';
@@ -21,6 +29,16 @@ const array=(x,name)=>{if(!Array.isArray(x)||x.length>10000)throw new Error(`${n
 export function normalizeStore(data){
   if(!data||data.schemaVersion!==1||typeof data.profile!=='object')throw new Error('备份版本或档案格式无效。');
   const base=initialState(),s=structuredClone(data);
+  if(s.reviewDecisions!=null){
+    const decisions=array(s.reviewDecisions,'复盘回执');
+    for(const row of decisions)validateDecision(row);
+    if(new Set(decisions.map(x=>x.id)).size!==decisions.length)throw Error('复盘处理回执重复。');
+  }
+  if(s.reviewBatches!=null){
+    const rows=array(s.reviewBatches,'复盘索引');
+    for(const row of rows)validateReceipt(row);
+    if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('复盘编号重复。');
+  }
   if(s.studioDraft!=null){validateStudioShape(s.studioDraft);if(!s.draft)s.draft=s.studioDraft;else s.parkedStudioDraft=s.studioDraft;delete s.studioDraft;}
   if(s.plannedRunDraft&&!s.draft){s.draft=s.plannedRunDraft;delete s.plannedRunDraft;}
   validateStudioShape(s.parkedStudioDraft);
@@ -39,9 +57,25 @@ export function normalizeStore(data){
   for(const p of [s.draft,s.parkedStudioDraft])if(p?.studioVersion===1)for(const i of p.items)if(i.activityId&&!known.has(i.activityId)){i.studioFormerActivityId=i.activityId;i.activityId=null;i.customName=i.activitySnapshot?.name||i.customName||'旧动作（未关联）';}
   validateSourceExtractions(s,known);
   for(const k of ['sessions','notes','knowledge','observations'])array(s[k],k);
+  s.specialties??=[];
+  s.experiences??=[];
+  validateExperiences(s.experiences);
+  s.corrections??=[];
+  array(s.corrections,'纠错记录').forEach(validateCorrection);
+  if(new Set(s.corrections.map(x=>x.id)).size!==s.corrections.length)throw Error('纠错记录编号重复。');
+  validateTopics(s,known);
   if(s.captures!=null)array(s.captures,'captures');
   if(s.creatorProfiles!=null)array(s.creatorProfiles,'creatorProfiles');
   if(s.savedPlans!=null)array(s.savedPlans,'savedPlans');
+  for(const t of s.savedPlans||[])if(t){
+    validateRevisions(t,known);
+    for(const v of t.versions||[])for(const row of v.items)validatePlanDecision(row);
+  }
+  for(const t of s.savedPlans||[])if(Array.isArray(t?.items))for(const row of t.items){
+    validatePlanDecision(row);
+    checkTemporaryKey(row);
+    if(row?.customName!=null&&(row.activityId!=null||typeof row.customName!=='string'||!row.customName.trim()||row.customName.length>120))throw Error('模板临时动作名称无效。');
+  }
   if(s.activityUses!=null)array(s.activityUses,'activityUses');
   if(s.topicCards!=null)array(s.topicCards,'topicCards');
   if(s.personalActivities!=null)array(s.personalActivities,'personalActivities');
@@ -51,7 +85,7 @@ export function normalizeStore(data){
   for(const group of [s.notes,s.knowledge,s.observations,s.sessions,s.captures||[]]){
     const seen=new Set();for(const x of group){if(!id(x.id)||seen.has(x.id))throw new Error('记录 ID 无效或重复。');seen.add(x.id);}
   }
-  const checkItem=i=>{validateFollowItem(i);if(!id(i.id)||!['pending','completed','skipped'].includes(i.status))throw new Error('训练项目格式无效。');if(i.activityId&&!known.has(i.activityId))throw new Error('备份引用了当前动作库没有的动作。');if(i.actualSetDetails)validateSets(i.actualSetDetails);};
+  const checkItem=i=>{validatePlanDecision(i);checkTemporaryKey(i);validateFollowItem(i);if(!id(i.id)||!['pending','completed','skipped'].includes(i.status))throw new Error('训练项目格式无效。');if(i.activityId&&!known.has(i.activityId))throw new Error('备份引用了当前动作库没有的动作。');if(i.actualSetDetails)validateSets(i.actualSetDetails);};
   if(s.draft?.source==='free'){
     const c=s.draft.freeConfig;
     if(!c||!['all','warmup','main','cooldown'].includes(c.phase)||!['all','chest','back','shoulders','arms','core','hips_legs','forearms_wrists','calves_ankles','neck'].includes(c.region)||typeof c.search!=='string'||!['home','office','gym'].includes(s.draft.request?.place))throw new Error('自由训练草稿格式无效。');
@@ -62,6 +96,7 @@ export function normalizeStore(data){
     if(session.actualMinutes!=null&&(!Number.isFinite(session.actualMinutes)||session.actualMinutes<=0||session.actualMinutes>1440))throw new Error('训练时长无效。');
     if(session.actualPlace!=null&&!Object.hasOwn(places,session.actualPlace))throw new Error('训练场地无效。');
     array(session.items,'训练项目').forEach(checkItem);
+    for(const item of session.items){checkActivityMatch(item,known);checkTrialOrigin(item);}
     followTotals(session.items,session.actualMinutes);
     for(const i of session.planSnapshot?.items||[])validateFollowItem(i);
   }
@@ -69,6 +104,20 @@ export function normalizeStore(data){
   for(const k of s.knowledge){if(typeof k.title!=='string'||typeof k.text!=='string'||!Array.isArray(k.activityIds)||k.activityIds.some(x=>!known.has(x)))throw new Error('知识条目格式无效。');if(k.contentType!=null&&typeof k.contentType!=='string')throw new Error('知识内容分类无效。');if(k.planPoints!=null){array(k.planPoints,'训练方案要点');for(const p of k.planPoints)if(typeof p?.kind!=='string'||typeof p?.text!=='string'||typeof p?.evidenceQuote!=='string')throw new Error('训练方案要点格式无效。');}k.contentType ||= null;k.planPoints ||= [];}
   for(const k of s.knowledge)if(k.followAlong!=null)validateFollowAlong(k.followAlong);
   for(const k of s.knowledge){
+    if(k.personalSourceUrl!=null&&(!k.personalSourceUrl||followURL(k.personalSourceUrl)!==k.personalSourceUrl))throw Error('个人来源链接无效。');
+    if(k.trialIdeas!=null){
+      const used=new Set();
+      for(const entry of array(k.trialIdeas,'待学内容')){
+        for(const field of ['unrelatedAt','pickedAt','intendedAt'])if(entry?.[field]!=null&&(typeof entry[field]!=='string'||!Number.isFinite(Date.parse(entry[field]))))throw Error('收藏用途的日期无效。');
+        if(entry?.status!=null&&!['pending','reference','later','muted','tried','favorite'].includes(entry.status)||
+          entry?.trigger!=null&&(typeof entry.trigger!=='string'||entry.trigger.length>80)||
+          entry?.activityId!=null&&!known.has(entry.activityId)||
+          entry?.status==='later'&&!Number.isFinite(Date.parse(entry.resumeAfter))||
+          entry?.updatedAt!=null&&!Number.isFinite(Date.parse(entry.updatedAt)))throw Error('待学用途或关联动作无效。');
+        if(!id(entry?.id)||used.has(entry.id)||typeof entry.text!=='string'||!entry.text.trim()||entry.text.length>500||!Number.isFinite(Date.parse(entry.createdAt)))throw Error('待学内容无效或重复。');
+        used.add(entry.id);
+      }
+    }
     if(k.primaryShareUse!=null&&!['follow','actions','summary','bookmark'].includes(k.primaryShareUse))throw Error('收藏主分类无效。');
     if(k.packImageIds!=null&&(!Array.isArray(k.packImageIds)||k.packImageIds.length>200||k.packImageIds.some(id=>!/^pack-[a-f0-9]{64}$/.test(id))))throw Error('资料包图片引用无效。');
     validateStoredTrainingFeatures(k.trainingFeatures);
@@ -89,6 +138,7 @@ export function normalizeStore(data){
     }
     if(typeof c.knowledgeId!=='string'||typeof c.shareText!=='string'||typeof c.rawUrl!=='string'||typeof c.status!=='string')throw new Error('分享收件箱格式无效。');
     if(c.noteBody!=null&&(typeof c.noteBody!=='string'||c.noteBody.length>4000))throw new Error('平台笔记正文格式无效。');
+    checkFocusSegments(c);
     if(c.manualSummary!=null&&(typeof c.manualSummary!=='string'||c.manualSummary.length>2000))throw new Error('个人视频总结格式无效。');
     if(c.manualContentType!=null&&typeof c.manualContentType!=='string')throw new Error('个人视频总结分类无效。');
     if(c.videoAnalysis?.frameCapture!=null){const f=c.videoAnalysis.frameCapture;if(!['requested','cached','failed'].every(k=>Number.isInteger(f[k])&&f[k]>=0&&f[k]<=12)||f.cached+f.failed>f.requested)throw new Error('Omni 取帧统计无效。');}
@@ -120,6 +170,22 @@ export function normalizeStore(data){
   for(const k of ['assessments','abilityEvidence'])if(s[k]!=null){array(s[k],k);const seen=new Set();for(const x of s[k]){if(!id(x?.id)||seen.has(x.id))throw new Error('能力记录 ID 无效或重复。');seen.add(x.id);}}
   for(const e of s.abilityEvidence||[])if(typeof e.rawText!=='string')throw new Error('能力原话格式无效。');
   if(s.draft){if(!id(s.draft.id)||!s.draft.request||!goals[s.draft.request.focus])throw new Error('训练草稿无效。');array(s.draft.items,'草稿项目').forEach(checkItem);}
+  function checkTrialOrigin(i){
+    if(i.trialFeedback!=null&&(!i.trialRef||!['tried','favorite','later','muted'].includes(i.trialFeedback)))throw Error('试用决定无效。');
+    if(i.trialRef!=null&&(!id(i.trialRef.knowledgeId)||!id(i.trialRef.ideaId)||!i.activityId||
+      !Number.isFinite(Date.parse(i.trialRef.selectedAt))))throw Error('训练引用的待试来源无效。');
+  }
+  for(const p of [s.draft,s.parkedStudioDraft,...s.sessions.map(x=>x.planSnapshot)]){
+    const origin=p?.routineOrigin;
+    if(origin!=null&&(!['topic','template'].includes(origin.kind)||!id(origin.id)||!id(origin.version)||
+      typeof origin.label!=='string'||origin.label.length>120||origin.sceneId!=null&&!id(origin.sceneId)||
+      typeof origin.sceneName!=='string'||origin.sceneName.length>40))throw Error('本次清单的原方案信息无效。');
+    const t=p?.topicSnapshot;
+    if(!t)continue;
+    if(!id(t.topicId)||!id(t.listId)||typeof t.name!=='string'||t.name.length>60||
+       !Number.isInteger(t.number)||t.number<1||p.items.some(i=>i.topicSlot!=null&&!id(i.topicSlot)))throw Error('专项训练快照无效。');
+  }
+  for(const p of [s.draft,s.parkedStudioDraft])for(const i of p?.items||[])checkTrialOrigin(i);
   const refs=s.settings?.planningReferences;
   const planningReferences={mode:['auto','selected','none'].includes(refs?.mode)?refs.mode:(s.settings?.useCorpus===false?'none':'auto'),selectedIds:Array.isArray(refs?.selectedIds)?[...new Set(refs.selectedIds.filter(id).slice(0,500))]:[]};
   return {...base,...s,profile:{...base.profile,...s.profile},captures:s.captures||[],creatorProfiles:s.creatorProfiles||[],savedPlans:s.savedPlans||[],activityUses:s.activityUses||[],topicCards:s.topicCards||[],personalActivities:s.personalActivities||[],digestedAt:s.digestedAt||null,assessments:(s.assessments||[]).map(normalizeAssessment),abilityEvidence:s.abilityEvidence||[],settings:{...base.settings,...s.settings,planningReferences}};
@@ -131,7 +197,7 @@ export function rawBackupText(raw){const data=JSON.parse(raw);if(!data||typeof d
 export function parseBackup(text){if(text.length>5_000_000)throw new Error('备份过大，请使用 5 MB 以内的 JSON 文件。');const s=normalizeStore(JSON.parse(text));s.settings={...s.settings,aiConsent:null,aiDirect:null,ingest:null};s.captures=s.captures.map(c=>c.ingestStatus==='queued'?{...c,ingestStatus:'failed',ingestJobId:null,ingestError:'后台任务不会随备份迁移；可在这台设备重新尝试。'}:c);return s;}
 export function mergeBackup(current,incoming,restoreProfile=false){
   const next=structuredClone(current);let added=0;
-  for(const key of ['sessions','notes','knowledge','captures','creatorProfiles','savedPlans','activityUses','topicCards','personalActivities','activityMedia','observations','assessments','abilityEvidence','sourceFeedback','activityExtractions','movementScenes','sceneDays']){
+  for(const key of ['sessions','experiences','corrections','specialties','reviewBatches','reviewDecisions','notes','knowledge','captures','creatorProfiles','savedPlans','activityUses','topicCards','personalActivities','activityMedia','observations','assessments','abilityEvidence','sourceFeedback','activityExtractions','movementScenes','sceneDays']){
     next[key] ||= [];const ids=new Set(next[key].map(x=>x.id));
     for(const x of incoming[key]||[])if(!ids.has(x.id)&&!(key==='sceneDays'&&next.sceneDays.some(d=>d.sceneId===x.sceneId&&d.date===x.date))){next[key].push(structuredClone(x));ids.add(x.id);added++;}
   }

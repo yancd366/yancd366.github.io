@@ -13,7 +13,7 @@ export function saveSourceFeedback(state,knowledgeId,input,now=new Date()){
  if(!state.knowledge.some(k=>k.id===knowledgeId))throw Error('原收藏已不存在，请返回知识库。');
  const old=input.id?(state.sourceFeedback||[]).find(x=>x.id===input.id&&x.knowledgeId===knowledgeId):null;
  if(input.id&&!old)throw Error('这条反馈已不存在，请重新打开。');
- if(String(input.date)>day(now))throw Error('不能把未来日期记为已发生的反馈。');
+ if(String(input.date||day(now))>day(now))throw Error('不能把未来日期记为已发生的反馈。');
  const x=validateFeedback({id:old?.id||`feedback-${crypto.randomUUID()}`,knowledgeId,date:String(input.date||day(now)),practice:input.practice,nextUse:input.nextUse,note:String(input.note||'').trim(),practiced:String(input.practiced||'').trim(),createdAt:old?.createdAt||now.toISOString(),updatedAt:now.toISOString()});
  state.sourceFeedback ||= [];if(old)Object.assign(old,x);else state.sourceFeedback.push(x);return x;
 }

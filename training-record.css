@@ -1,4 +1,15 @@
 /* Shared recording controls for free and planned workouts. */
+.temporary-reuse {display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;overflow-wrap:anywhere;}
+.temporary-reuse small {font-size:12px;color:var(--muted);font-weight:400;}
+.identity-open{min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.combined-option{border-bottom:1px solid var(--line);min-width:0}
+#combined-form .checkbox-line{min-height:44px;display:flex;align-items:center;gap:10px}
+#combined-form [hidden]{display:none}
+#combined-form fieldset:not([hidden]){min-width:0;border:0;padding:4px 0 14px;margin:0;display:grid;gap:10px}
+#combined-form details p,.personal-ideas{overflow-wrap:anywhere}
+.personal-ideas li{padding-block:5px}
+#identity-form [data-match-search]:not([hidden]),#identity-form [data-match-variant]:not([hidden]){display:grid;gap:12px;min-width:0}
+#identity-form select{max-width:100%;min-width:0;text-overflow:ellipsis}
 .set-entry-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(90px, 1.2fr);
@@ -31,7 +42,8 @@
   background-repeat: no-repeat;
   background-position: right 8px center;
 }
-.set-entry-grid .set-entry-basis { grid-column: span 2; }
+.set-entry-grid .set-entry-basis { min-width: 0; }
+.set-entry-grid select, .series-common select { padding-inline: 5px 19px; background-position: right 4px center; }
 .set-entry-grid .set-entry-unit { min-width: 0; }
 .set-entry-grid .set-entry-unit legend { margin-bottom: 8px; }
 .set-entry-grid .inline-choice-options { gap: 4px; }
@@ -86,7 +98,7 @@
 .series-fields .series-add,
 .series-fields .series-remove { width: 44px; min-height: 44px; padding: 8px; }
 .series-fields .series-remove { font-size: 22px; }
-.series-common { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: 8px; margin-top: 4px; }
+.series-common { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin-top: 4px; }
 .series-common label { min-width: 0; font-size: 12px; color: var(--muted); }
 .set-batch-record { align-items: flex-start; }
 .set-batch-details { flex: 1; min-width: 0; padding-bottom: 6px; }

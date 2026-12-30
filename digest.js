@@ -1,10 +1,11 @@
 // 知识库定期整理：AI 按主题把已确认的知识条目归纳成「主题总结卡」，每条结论逐字指回原条目；
 // 用户逐张确认后才保存。网页不能后台定时，所以改为「新内容攒够了就提示」由用户触发。纯函数。
 import { corpusEntries, normalizeTopics } from './corpus.js';
+import {sourceFields,supportedCitation} from './fact-support.js';
 
 const uid = () => globalThis.crypto?.randomUUID?.() || `topic-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const clip = (value, max) => String(value || '').trim().slice(0, max);
-const squash = s => String(s || '').toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+
 const forbidden = /诊断|治疗|治愈|根治|矫正|(?:无力|失衡|紧张|薄弱).{0,8}(?:导致|造成)|(?:导致|造成).{0,12}(?:圆肩|骨盆|疼痛|痛)/;
 export const DIGEST_MIN_ENTRIES = 3;   // 至少这么多条才值得整理
 export const DIGEST_PROMPT_AFTER = 10; // 上次整理后新增这么多条就提示
@@ -34,7 +35,7 @@ export function buildDigestInput(state, { budget = 14000, now = new Date() } = {
 export function validateDigest(output, input) {
   if (!output || !['ok', 'empty'].includes(output.status)) return { ok: false, errors: ['status 应为 ok / empty'] };
   if (output.status === 'empty') return { ok: true, status: 'empty', reason: clip(output.reason, 300) || '现有内容还不够归纳出主题。' };
-  const hay = new Map(input.entries.map(e => [e.id, squash([e.title, ...e.points.flatMap(p => [p.text, p.quote])].join(' '))]));
+  const hay = new Map(input.entries.map(e=>[e.id,sourceFields(e)]));
   const topics = Array.isArray(output.topics) ? output.topics : [], errors = [], drafts = [], seen = new Set();
   if (!topics.length || topics.length > 5) errors.push('topics 应有 1～5 个');
   topics.slice(0, 5).forEach((t, n) => {
@@ -48,7 +49,7 @@ export function validateDigest(output, input) {
       const where = `${at}第 ${k + 1} 条`, text = clip(p?.text, 400);
       if (!text) errors.push(`${where}需要 text`);
       if (forbidden.test(text)) errors.push(`${where}不能写诊断、治疗或因果结论`);
-      const sources = (Array.isArray(p?.sources) ? p.sources : []).slice(0, 4).filter(s => hay.has(s?.id) && squash(s.quote) && hay.get(s.id).includes(squash(s.quote))).map(s => ({ knowledgeId: s.id, quote: clip(s.quote, 300) }));
+      const sources = (Array.isArray(p?.sources) ? p.sources : []).slice(0, 4).filter(s=>supportedCitation(hay.get(s?.id),clip(s?.quote,300),text)).map(s => ({ knowledgeId: s.id, quote: clip(s.quote, 300) }));
       if (!sources.length) errors.push(`${where}的来源必须逐字摘自输入里的知识条目`);
       if (text && sources.length && !forbidden.test(text)) kept.push({ text, sources });
     });

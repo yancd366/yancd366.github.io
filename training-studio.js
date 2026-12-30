@@ -1,4 +1,5 @@
 import {repeatFollowItem} from './follow-record.js';
+import {temporaryHistory,temporaryKey} from './training-identity.js';
 // Manual recording workflow is separate from AI recommendation eligibility. No network.
 import {activityById} from './catalog.js';
 import {uid,manualEligible} from './domain.js';
@@ -38,7 +39,19 @@ export function pickStudioActivity(plan,id,profile,assessments=[],now=new Date()
 }
 export function addStudioCustom(plan,name,now=new Date()){
  name=String(name||'').trim();if(!name||name.length>80)throw Error('请填写80字以内的动作名称。');
- const id=uid(),item={id,activityId:null,customName:name,activitySnapshot:{id,name,equipment:[],body:[],category:'unknown'},role:'main',manual:true,plannedMinutes:0,status:'pending',actualSetDetails:null,actualSets:null,actualReps:null,actualLoadKg:null,actualMinutes:null,feedback:''};plan.items.push(item);plan.startedAt||=now.toISOString();return openStudioItem(plan,id);
+ const id=uid(),item={id,activityId:null,temporaryActivityId:'temp-'+id,customName:name,activitySnapshot:{id,name,equipment:[],body:[],category:'unknown'},role:'main',manual:true,plannedMinutes:0,status:'pending',actualSetDetails:null,actualSets:null,actualReps:null,actualLoadKg:null,actualMinutes:null,feedback:''};plan.items.push(item);plan.startedAt||=now.toISOString();return openStudioItem(plan,id);
+}
+export function restoreTemporary(plan,state,key,now=new Date()){
+ if(plan.studioVersion!==1||plan.pausedForDiscomfort)throw Error('当前不能添加动作。');
+ const prior=temporaryHistory(state,'',now).find(x=>x.key===key);
+ if(!prior)throw Error('原记录已变化，请重新查找。');
+ const existing=plan.items.find(i=>i.temporaryActivityId===key);
+ if(existing)return openStudioItem(plan,existing.id);
+ const linked=activityById(prior.item.activityMatch?.activityId);
+ if(linked&&!linked.archived)return pickStudioActivity(plan,linked.id,state.profile,state.assessments,now);
+ const item=addStudioCustom(plan,prior.item.customName,now);
+ item.temporaryActivityId=key;
+ return item;
 }
 export function markStudioDone(plan,itemId,now=new Date()){
  const i=plan.items.find(i=>i.id===itemId);if(!i?.actualSetDetails?.length)throw Error('先保存实际组次或感受，再确认这个动作练完。');i.studioDoneAt=now.toISOString();plan.freeConfig.search='';if(plan.studioOpenId===i.id)plan.studioOpenId=null;
@@ -132,7 +145,7 @@ export function repeatSession(state,id,now=new Date()){
  const old=s.items.filter(i=>i.status==='completed');if(!old.length)throw Error('这次没有可复用的动作。');
  const place=s.actualPlace||s.planSnapshot?.request?.place||'home',p=createStudio({place,readiness:'normal',userText:''},state.profile,state.assessments,now),map=new Map();
  p.repeatedFromSessionId=id;p.repeatedFromDate=s.endedAt;
- p.items=old.map(i=>{const a=activityById(i.activityId),nextId=uid();map.set(i.id,nextId);if(i.followRecord)return repeatFollowItem(i,nextId);return {id:nextId,activityId:a?.id||null,customName:!a?(i.activitySnapshot?.name||i.customName||'未命名动作'):null,activitySnapshot:a?structuredClone(a):{id:nextId,name:i.activitySnapshot?.name||i.customName||'未命名动作',equipment:[],category:'unknown',body:[]},role:i.role||'main',manual:true,plannedMinutes:a?.minutes||i.plannedMinutes||3,status:'pending',actualMinutes:null,actualSets:null,actualReps:null,actualLoadKg:null,actualSetDetails:null,prescription:null,feedback:'',previousSetDetails:structuredClone(i.actualSetDetails||[])};});
+ p.items=old.map(i=>{const a=activityById(i.activityId),nextId=uid();map.set(i.id,nextId);if(i.followRecord)return repeatFollowItem(i,nextId);return {id:nextId,activityId:a?.id||null,...(!a?{temporaryActivityId:temporaryKey(i,s.id)||'temp-'+nextId}:{}),customName:!a?(i.activitySnapshot?.name||i.customName||'未命名动作'):null,activitySnapshot:a?structuredClone(a):{id:nextId,name:i.activitySnapshot?.name||i.customName||'未命名动作',equipment:[],category:'unknown',body:[]},role:i.role||'main',manual:true,plannedMinutes:a?.minutes||i.plannedMinutes||3,status:'pending',actualMinutes:null,actualSets:null,actualReps:null,actualLoadKg:null,actualSetDetails:null,prescription:null,feedback:'',previousSetDetails:structuredClone(i.actualSetDetails||[])};});
  p.studioGroups=(s.planSnapshot?.studioGroups||[]).flatMap(g=>{const itemIds=g.itemIds.map(id=>map.get(id)).filter(Boolean);return itemIds.length>1?[{id:uid(),name:g.name,itemIds}]:[];});
  p.plannedMinutes=p.items.reduce((n,i)=>n+i.plannedMinutes,0);p.cursor=0;p.studioOpenId=null;return p;
 }
@@ -142,6 +155,7 @@ export function validateStudioShape(plan){
  if(!Array.isArray(plan.studioGroups)||plan.studioGroups.length>100||!Array.isArray(plan.studioSelected)||plan.studioSelected.length>10||plan.studioSelected.some(id=>typeof id!=='string')||new Set(plan.studioSelected).size!==plan.studioSelected.length)throw Error('训练多选或组合格式无效。');
  for(const g of plan.studioGroups){if(typeof g.id!=='string'||groups.has(g.id)||typeof g.name!=='string'||g.name.length>80||!Array.isArray(g.itemIds)||g.itemIds.length<2||g.itemIds.length>10||new Set(g.itemIds).size!==g.itemIds.length||g.itemIds.some(id=>!ids.has(id)||members.has(id)))throw Error('训练组合引用无效。');groups.add(g.id);g.itemIds.forEach(id=>members.add(id));}
  for(const i of plan.items){
+  if(i.studioDraftPhase!=null&&!['','warmup','main','cooldown'].includes(i.studioDraftPhase))throw Error('单组用途无效。');
   if(i.studioDoneAt!=null&&!Number.isFinite(Date.parse(i.studioDoneAt)))throw Error('动作完成日期无效。');
   const series=i.studioSeries;
   if(series!=null&&(!/^[-_a-zA-Z0-9:.]{1,150}$/.test(series.id||'')||!singleSeriesKinds.includes(series.kind)||!Number.isInteger(series.round)||series.round<1||series.round>30||members.has(i.id)))throw Error('组型状态无效。');

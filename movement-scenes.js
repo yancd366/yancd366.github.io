@@ -15,6 +15,7 @@ export const SCENE_TEMPLATES={office:{name:'办公间隙',place:'office',minutes
 export const sceneDefaults=()=>({version:1,name:'',place:'home',minutes:10,activityIds:[],fixedIds:[],itemMinutes:{},dailyCount:3,cycleDays:7,weekdays:[0,1,2,3,4,5,6],enabled:true});
 export const sceneById=(state,id)=>(state.movementScenes||[]).find(x=>x.id===id);
 export function validateScene(x){
+ if(x?.routineKey!=null&&(typeof x.routineKey!=='string'||!/^(?:topic|template)\/[-_a-zA-Z0-9:.]{1,150}$/.test(x.routineKey)))throw Error('场景关联无效。');
  if(x?.poolPurpose!=null&&(typeof x.poolPurpose!=='string'||x.poolPurpose.length>1500))throw Error('场景用途描述格式无效。');
  if(!x||x.version!==1||typeof x.name!=='string'||!x.name.trim()||x.name.length>40||!Object.hasOwn(places,x.place)||!integer(x.minutes,2,120)||!integer(x.dailyCount,1,10)||!integer(x.cycleDays,1,90)||typeof x.enabled!=='boolean')throw Error('场景名称、时长或安排设置无效。');
  for(const key of ['activityIds','fixedIds'])if(!Array.isArray(x[key])||x[key].length>1000||x[key].some(v=>!idOK(v))||new Set(x[key]).size!==x[key].length)throw Error('场景动作清单格式无效。');
@@ -46,9 +47,9 @@ export function sceneCycle(scene,now=new Date()){
 export function sceneHistory(state,scene,now=new Date()){
  const {start,end}=sceneCycle(scene,now),counts=new Map(),seen=new Set(),completed=new Set();
  for(const session of state.sessions||[]){
-  if(seen.has(session.id)||session.planSnapshot?.sceneId!==scene.id||Date.parse(session.endedAt)>Number(now))continue;seen.add(session.id);
+  if(seen.has(session.id)||(session.planSnapshot?.sceneId||session.planSnapshot?.routineOrigin?.sceneId)!==scene.id||Date.parse(session.endedAt)>Number(now))continue;seen.add(session.id);
   const day=sceneDate(new Date(session.endedAt));if(day<start||day>end)continue;
-  for(const id of new Set(session.items.filter(x=>x.status==='completed').map(x=>x.activityId))){const key=`${session.planSnapshot.sceneDayId||day}:${id}`;if(completed.has(key))continue;completed.add(key);const old=counts.get(id)||{count:0,lastAt:''};counts.set(id,{count:old.count+1,lastAt:session.endedAt>old.lastAt?session.endedAt:old.lastAt});}
+  for(const id of new Set(session.items.filter(x=>x.status==='completed'&&x.activityId).map(x=>x.activityId))){const key=`${session.planSnapshot.sceneDayId||day}:${id}`;if(completed.has(key))continue;completed.add(key);const old=counts.get(id)||{count:0,lastAt:''};counts.set(id,{count:old.count+1,lastAt:session.endedAt>old.lastAt?session.endedAt:old.lastAt});}
  }return counts;
 }
 export function sceneRequest(scene,context={}){return {...context,minutes:scene.minutes,timeMode:'scene',place:scene.place,focus:'balanced',targetRegions:[],readiness:context.readiness||'normal'};}

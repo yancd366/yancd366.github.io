@@ -9,6 +9,7 @@ function variant(row,kind){
   if(row?.deleted)return '<p class="sync-deleted">这个版本删除了该记录</p>';const d=row?.data;let summary='';
   if(kind==='profile')summary=`称呼：${d?.name||'未填写'}\n训练目标：${d?.goalText||'未填写'}\n需要留意的身体情况：${d?.bodyNotes||'未填写'}\n训练经历：${d?.experience==='regular'?'有规律训练经历':'刚开始 / 重新开始'}`;
   else if(kind==='sessions')summary=`实际时长：${d?.actualMinutes??'未写'} 分钟\n${(d?.items||[]).map(i=>`${i.activitySnapshot?.name||i.customName||'动作记录'}：${(i.actualSetDetails||[]).map(s=>`${s.loadKg!=null?s.loadKg+'kg × ':''}${s.reps!=null?s.reps+'次':s.seconds!=null?s.seconds+'秒':'已记一组'}`).join('；')||i.status}`).join('\n')}\n感受：${d?.feedback||'未填写'}`;
+  else if(kind==='corrections')summary=[d?.actual,d?.expected,d?.verification].filter(Boolean).join('\n');
   else if(kind==='media')summary=`配图：${d?.bytes?Math.round(d.bytes/1024)+' KB':'未写'}\n内容校验：${d?.sha256?.slice(-10)||''}`;
   else summary=String(d?.text||d?.feedback||d?.description||d?.name||d?.goalText||d?.endedAt||'查看字段以核对');
   return `<p>${esc(summary.slice(0,1000))}</p><details><summary>查看完整字段</summary><pre>${esc(JSON.stringify(d,null,2))}</pre></details>`;

@@ -88,12 +88,13 @@ export function setActivityPlanning(state, id, use, now = new Date()) { const p 
 export function archivePersonalActivity(state, id, archived = true, now = new Date()) { const p = findP(state, id); p.status = archived ? 'archived' : 'confirmed'; p.archivedAt = archived ? date(now) : null; p.updatedAt = date(now); return p; }
 // 被训练记录、心得、收藏、用途备注或当前安排引用的个人动作只能归档，不能删除（否则备份会失效）。
 export function activityReferences(state, id) {
-  const items = [...(state.sessions || []).flatMap(s => s.items), ...(state.draft?.items || []), ...(state.savedPlans || []).flatMap(t => t.items)];
-  return items.filter(i => i.activityId === id).length + (state.notes || []).filter(n => n.activityId === id).length
-    + (state.knowledge || []).filter(k => (k.activityIds || []).includes(id)).length + (state.activityUses || []).filter(u => u.activityId === id).length
+  const items = [...(state.sessions || []).flatMap(s => s.items), ...(state.draft?.items || []), ...(state.savedPlans || []).flatMap(t => [...t.items,...(t.versions||[]).flatMap(v=>v.items)])];
+  return items.filter(i => i.activityId === id||i.activityMatch?.activityId===id).length + (state.notes || []).filter(n => n.activityId === id).length
+    + (state.knowledge || []).filter(k => (k.activityIds || []).includes(id)||k.trialIdeas?.some(x=>x.activityId===id)).length + (state.activityUses || []).filter(u => u.activityId === id).length
     + (state.creatorProfiles || []).filter(p => (p.activityIds || []).includes(id)).length
     + (state.activityMedia || []).filter(m=>m.activityId===id).length
     + (state.activityExtractions || []).filter(m=>m.activityIds.includes(id)).length
+    + (state.specialties||[]).filter(t=>t.sources.some(x=>x.picks.some(i=>i.activityId===id))||t.lists.some(v=>v.items.some(i=>i.activityId===id))).length
     + (state.movementScenes || []).filter(s=>s.activityIds.includes(id)).length
     + (state.sceneDays || []).filter(d=>d.items.some(i=>i.activityId===id)).length;
 }

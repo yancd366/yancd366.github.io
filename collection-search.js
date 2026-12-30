@@ -6,13 +6,15 @@ import {TRAINING_GOALS} from './training-features.js';
 
 const clean=x=>String(x||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');
 const words=x=>clean(x)
+  .replace(/抱石|爬岩/g,'攀岩').replace(/攀岩(?:之|以)?前/g,'攀岩热身')
+  .replace(/肩膀|肩关节/g,'肩部').replace(/膝盖|膝关节/g,'膝部')
   .replace(/敏捷梯|速度梯|软梯|梯子|绳梯/g,'绳梯')
   .replace(/足步|步伐|步法/g,'脚步').replace(/髋关节|胯部|髋部/g,'髋部')
   .replace(/练背|训练背部/g,'背部').replace(/上墙(?:以|之)?前|爬墙(?:以|之)?前/g,'攀岩热身').replace(/上墙/g,'攀岩')
   .replace(/活动开|暖身/g,'热身').replace(/家里|在家/g,'居家')
   .replace(/一[只个把片块根张](?=壶铃|哑铃|杠铃片|弹力带|瑜伽垫|凳子)/g,'单')
   .replace(/练一身/g,'练全身').replace(/壶玲/g,'壶铃').replace(/下背部/g,'下背').replace(/动物移动|动物爬行/g,'动物爬')
-  .replace(/b站|bilibili/g,'哔哩哔哩');
+  .replace(/b站|bilibili/g,'哔哩哔哩').replace(/热身的?热身/g,'热身');
 // Discard conversational scaffolding before measuring coverage. Keep domain
 // nouns, numbers and directions: a piece of equipment alone is a weak match.
 const shrink=s=>words(s)
@@ -36,6 +38,7 @@ export function workKey(k,c){
 }
 export function materialLabel(c){
   if(!c)return '';
+  if(c.focusSegments?.length)return '本人选段 · 已核对画面';
   const seen=clips(c);
   if(seen.some(x=>x.kind==='omni_audio_video_summary'))return '分段音画摘要';
   if(seen.some(x=>['frame_ocr','keyframe_description'].includes(x.kind)&&x.text))return '视频关键帧';
@@ -55,7 +58,8 @@ export function collectionDocument(k,c){
     ...pieces(features?.goals).map(x=>TRAINING_GOALS[x.value]),
     ...pieces(k.activityIds).map(id=>activityById(id)?.name),...pieces(c?.actionSegments).map(x=>x.name)];
   const fields=[
-    ['我的备注',10,[c?.userNote,c?.manualSummary,...pieces(c?.savedFor)]],
+    ['本人选段',9,pieces(c?.focusSegments).flatMap(x=>[x.name,...pieces(x.evidence).map(r=>r.quote)])],
+    ['我的备注',10,[c?.userNote,c?.manualSummary,...pieces(c?.savedFor),...pieces(k.trialIdeas).flatMap(i=>[i.text,i.trigger])]],
     ['标题或作者',9,[k.title,k.sourceTitle,c?.sourceTitle,source?.creatorName,source?.title,brief?.title,c?.cardDraft?.title]],
     ['分享文字',8,[c?.shareText,c?.noteBody,source?.description]],
     ['主题或动作',7,tags],
@@ -69,7 +73,22 @@ export function collectionDocument(k,c){
 }
 export function collectionIndex(state,items=state.knowledge||[]){
   const byId=new Map((state.captures||[]).map(c=>[c.knowledgeId,c]));
-  return items.map(k=>collectionDocument(k,byId.get(k.id)));
+  const topics=new Map(),aliases=new Map(),confirmed=new Map();
+  function include(map,id,values){if(!map.has(id))map.set(id,new Set());for(const v of values)if(v)map.get(id).add(v);}
+  for(const t of state.specialties||[])for(const r of t.sources)include(topics,r.knowledgeId,[t.name,...t.aliases]);
+  for(const x of state.activityExtractions||[])include(confirmed,x.knowledgeId,x.activityIds);
+  for(const x of state.sessions||[])for(const i of x.items||[]){
+    if(i.status==='completed'&&i.activityMatch?.kind==='alias')include(aliases,i.activityMatch.activityId,[i.customName]);
+  }
+  return items.map(k=>{
+    const d=collectionDocument(k,byId.get(k.id));
+    const movements=[...new Set([...pieces(k.activityIds),...(confirmed.get(k.id)||[])])];
+    const names=movements.flatMap(id=>[activityById(id)?.name,...pieces(activityById(id)?.aliases),...(aliases.get(id)||[])]).filter(Boolean);
+    if(names.length)d.fields.push({label:'动作别名',weight:7,text:names.map(words).join(' ')});
+    const linked=topics.get(k.id);
+    if(linked?.size)d.fields.push({label:'关联专项',weight:7,text:[...linked].map(words).join(' ')});
+    return d;
+  });
 }
 const noise=new Set(['一个','这个','一下','的是','相关','我们','你有','可以','之前','有没有','我的','哪里','什么','那个','训练','还是','方法','需要','适合','分享','怎么','视频','这些','哪个','老师']);
 function rank(doc,q,terms){

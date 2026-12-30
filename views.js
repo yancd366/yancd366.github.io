@@ -1,8 +1,15 @@
 import {sourceOutline} from './source-outline.js';
+import {routineOptions} from './routine-links.js';
+import {versionInfo} from './template-history.js';
+import {decisionHTML} from './plan-adjustment-ui.js';
+import {matchLabel} from './activity-matching.js';
+import {personalIdeasHTML} from './combined-intake-view.js';
+import {topicInvitation} from './specialty-ui.js';
+import {trialHTML} from './trial-cue.js';
 import {materialLabel} from './collection-search.js';
 import {rankedVideos} from './video-options.js';
 import {packButton} from './pack-ui.js';
-import {sceneDay} from './movement-scenes.js';
+
 import {followSummary} from './follow-record-view.js';
 import {sourceReviewGroups,shareFeatureDisplay} from './share-review.js';
 import {knowledgeImageSections} from './knowledge-image-view.js';
@@ -11,7 +18,8 @@ export {libraryHTML} from './library-browser-view.js';
 import { canAddTrainingItem } from './training-add.js';
 import { activityName,capacityHTML,privacyHTML,recordedSetsHTML,exerciseLogForm,timedCard } from './experience.js';
 import { weightReference,isTimed,setsText,recordedSetGroups } from './training.js';
-import { weekSummary, safeURL } from './domain.js';
+import {agendaTitle,agendaStart,agendaLinks} from './agenda.js';
+import { safeURL } from './domain.js';
 import { creatorGroups } from './creators.js';
 import { pendingDigest } from './digest.js';
 import { METHOD_MODES, plannableMethodCards } from './method-plan.js';
@@ -31,7 +39,7 @@ import {needsVisualReview} from './source-quality.js';
 import {sourceTileHTML,sourcePointsHTML,sourceExtractionState} from './source-extractions.js';
 import {scenesHTML} from './scene-views.js';
 import {durationChoices} from './training-duration.js';
-export const routes = { today:'今天', records:'训练记录', library:'动作库', knowledge:'知识库', body:'我的身体' };
+export const routes = { today:'今天', records:'训练记录', library:'动作库', knowledge:'知识库', body:'我的' };
 const getActivity = id => activities.find(a => a.id === id);
 const getNote = (s,id) => s.notes.find(n => n.activityId === id)?.text;
 export function activityVideoLinksHTML(s,activityId,activity=getActivity(activityId)){
@@ -46,48 +54,59 @@ export function activityVideoLinksHTML(s,activityId,activity=getActivity(activit
 }
 const heading = (eyebrow,title,sub,aside='') => `<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}<span class="orange">。</span></h1><p>${sub}</p></div>${aside}</div>`;
 export function shell(page,state,content,error=false) {
-  const nav=(mobile=false)=>Object.entries(routes).map(([id,label])=>`<button class="nav-item ${page===id?'active':''}" data-nav="${id}" ${page===id?'aria-current="page"':''}>${icon(id)}<span>${mobile&&id==='records'?'记录':mobile&&id==='body'?'身体':label}</span></button>`).join('');
-  return `<aside class="sidebar"><a class="brand" href="#today"><img src="/icon.svg" alt=""/><span>循动<small>MOVE WITH YOUR LIFE</small></span></a><div class="nav-caption">我的运动空间</div><nav aria-label="主要导航">${nav()}</nav><div class="sidebar-bottom"><div class="local-indicator">${icon('bookmark')}<div>你的私人练习簿<small>仅保存在当前浏览器</small></div></div><button class="text-button" data-action="export">${icon('download')} 导出我的记录</button><div class="version">界面原型 · v0.1</div></div></aside>
-  <main><header class="topbar"><span class="breadcrumb">我的运动空间 <span>/</span> ${routes[page]||'AI助手'}</span><span class="topdate">${new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})}</span><button class="assistant-launch" data-action="assistant-open">${icon('search')} AI助手</button><button class="avatar" data-nav="body" aria-label="打开我的身体档案">${esc(state.profile.name.slice(0,1)||'我')}</button></header><div class="content">${error?'<div class="notice error">本地记录读取异常。已暂停保存，原始数据未被覆盖。</div>':''}${content}</div></main><nav class="bottom-nav" aria-label="手机导航">${nav(true)}</nav>`;
-}
-function freeEntryHTML(){
-  return `<section class="card free-entry" aria-labelledby="free-entry-title"><span class="free-entry-icon">${icon('strength')}</span><div class="free-entry-copy"><div class="free-entry-heading"><h2 id="free-entry-title">我自己练</h2><span class="free-entry-tag">自由训练</span></div><p>自己选动作，练一组记一组。</p></div><button class="free-entry-start" data-action="free-start" aria-label="开始自由训练">开始 ${icon('arrow')}</button></section>`;
-}
-function todayShortcuts(s){
-  const recent=[...s.sessions].reverse().find(x=>x.items.some(i=>i.status==='completed'));
-  const favorite=[...(s.savedPlans||[])].sort((a,b)=>new Date(b.lastUsedAt||b.createdAt)-new Date(a.lastUsedAt||a.createdAt))[0];
-  const todo=(s.movementScenes||[]).filter(x=>x.enabled).flatMap(scene=>{
-    const day=sceneDay(s,scene.id);
-    const pending=day?.items.filter(i=>i.status==='pending').length;
-    return pending?[{id:scene.id,name:day.sceneName,pending}]:[];
-  });
-  const first=todo[0];
-  return `<section class="today-shortcuts" aria-label="常用训练">
-    ${first?`<button class="today-todo" data-scene-open="${esc(first.id)}"><span>今日清单 · ${esc(first.name)}</span><strong>还有 ${first.pending} 项 ${icon('chevron')}</strong></button>`:''}
-    <div class="quick-pair">
-      <button class="secondary" data-preset="office">${icon('office')} 办公 5 分钟</button>
-      <button class="secondary" data-action="video-log">${icon('play')} 记跟练</button>
-    </div>
-    ${recent?`<button class="quick-return" data-repeat-session="${esc(recent.id)}"><span><small>上次 · ${dateText(recent.endedAt)}</small><strong>${esc(recent.items.filter(i=>i.status==='completed').map(activityName).join('、'))}</strong></span>再练一次 ${icon('arrow')}</button>`:''}
-    ${favorite?`<button class="quick-return" data-load-template="${esc(favorite.id)}"><span><small>常用收藏 · ${favorite.request.minutes} 分钟</small><strong>${esc(favorite.name)}</strong></span>载入 ${icon('arrow')}</button>`:''}
-  </section>`;
+  const nav=(mobile=false)=>Object.entries(mobile?{today:'今天',knowledge:'资料库',records:'记录',body:'我的'}:{today:'今天',knowledge:'资料库',library:'动作库',records:'训练记录',body:'我的'}).map(([id,label])=>{
+    const on=page===id||id==='knowledge'&&(['trials','topics'].includes(page)||mobile&&page==='library');
+    return '<button class="nav-item '+(on?'active':'')+'" data-nav="'+id+'" '+(on?'aria-current="page"':'')+'>'+icon(id)+'<span>'+label+'</span></button>';
+  }).join('');
+  return `<aside class="sidebar"><a class="brand" href="#today"><img src="/icon.svg" alt=""/><span>循动<small>MOVE WITH YOUR LIFE</small></span></a><div class="nav-caption">我的运动空间</div><nav aria-label="主要导航">${nav()}</nav><div class="sidebar-bottom"><div class="local-indicator">${icon('bookmark')}<div>你的私人练习簿<small>优先存到本机</small></div></div><button class="text-button" data-action="export">${icon('download')} 导出我的记录</button><div class="version">账号管理在「我的」</div></div></aside>
+  <main><header class="topbar">${page==='today'&&!state.draft?agendaTitle():`<span class="breadcrumb">${page==='today'&&state.draft?(state.draft.topicSnapshot?'专项训练':state.draft.source==='free'?'自由训练':state.draft.startedAt?'训练中':'本次安排'):(page==='trials'?'待试清单':routes[page])||'循动助手'}</span><span class="topdate">${new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})}</span>`}<button class="assistant-launch" data-action="assistant-open">${icon('spark')} 问循动</button>${page==='today'&&!state.draft?'':`<button class="avatar" data-nav="body" aria-label="打开我的身体档案">${esc(state.profile.name.slice(0,1)||'我')}</button>`}</header><div class="content">${error?'<div class="notice error">本地记录读取异常。已暂停保存，原始数据未被覆盖。</div>':''}${content}</div></main><nav class="bottom-nav" aria-label="手机导航">${nav(true)}</nav>`;
 }
 export function todayHTML(s,r,ai={}) {
   if(s.draft?.source==='free')return `${s.draft.studioVersion===1?'':heading('CHOOSE · TRAIN · RECORD','自由训练','不必先排计划，自己挑动作、逐组记录。')+'<button class="secondary full" data-action="studio-upgrade">切换紧凑记录台（保留已记组次）</button>'}${freeWorkoutHTML(s,activityVideoLinksHTML)}<div id="follow-along-slot" class="follow-along-slot">${!s.draft.startedAt&&s.draft.studioVersion!==1?followAlongRecommendationsHTML(s,{...s.draft.request,minutes:null,targetRegions:s.draft.freeConfig.region==='all'?[]:[s.draft.freeConfig.region]}):''}</div>`;
   if(s.draft?.startedAt)return runningHTML(s);
-  const summary=weekSummary(s.sessions);
   const videoRequest=s.draft?.request||{...r,userText:ai.text||r.userText||''};
   const matches=rankedVideos(s,videoRequest,s.draft?.videoPicks);
-  return `<div class="today-grid"><div class="primary-column">${s.draft?planHTML(s,ai):freeEntryHTML()+(s.parkedStudioDraft?'<button class="secondary full" data-action="studio-restore">恢复另一份记录台草稿</button>':'')+plannerHTML(s,r,ai)+todayShortcuts(s)}
-  <div id="follow-along-slot" class="follow-along-slot">${!s.draft?.startedAt?followAlongRecommendationsHTML(s,videoRequest,matches):''}</div>
-  <div id="scenes-slot">${scenesHTML(s)}</div>${s.draft?"":savedPlansHTML(s)}<details class="scene-legacy"><summary>更多短练与日常关注</summary><div class="scene-legacy-shortcuts"><button class="secondary" data-preset="mobility">舒展身体 · 10分钟</button><button class="secondary" data-preset="recovery">慢下来 · 5分钟</button></div><div id="daily-slot">${dailyHTML(s,s.draft?.request||{...r,userText:ai.text||r.userText||''})}</div></details></div>
-  <aside class="right-column"><section class="card weekly"><div class="section-heading"><h2>最近 7 天</h2>${icon('today')}</div><div class="stats"><div><strong>${summary.sessions}</strong><span>次已记录训练</span></div><div><strong>${summary.minutes}<small> min</small></strong><span>已填写的实际时长</span></div></div><div class="week-strip">${Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);const did=s.sessions.some(s=>new Date(s.endedAt).toDateString()===d.toDateString());return `<div class="day ${did?'did':''} ${i===6?'current':''}"><span>${['日','一','二','三','四','五','六'][d.getDay()]}</span><b>${did?icon('check'):d.getDate()}</b></div>`;}).join('')}</div><p class="muted small">${summary.unknown?`${summary.unknown} 次训练未填写时长。`:'只统计你确认完成的训练。'}${summary.sessions?'':'第一次记录，从今天开始。'}</p><button class="text-button" data-nav="records">查看训练记录 ${icon('arrow')}</button></section>
-  <section class="card body-prompt"><span class="overline">先听听身体的声音</span><h2>今天感觉怎么样？</h2><p>睡眠、疲劳和不舒服的地方，都可以慢慢记下来。</p><button class="secondary full" data-action="observation">${icon('plus')} 记一下身体状态</button></section>${s.notes.length?`<section class="notebook"><span class="overline">来自你的练习簿</span><p>「${esc(s.notes.at(-1).text)}」</p><button class="text-button" data-detail="${s.notes.at(-1).activityId}">查看我的心得 ${icon('arrow')}</button></section>`:`<section class="notebook"><span class="overline">让下次练习更顺手</span><p>给一个动作写下自己的发力提示和感受。</p><button class="text-button" data-nav="library">打开动作库 ${icon('arrow')}</button></section>`}</aside></div><footer class="today-intro"><h2>今天，动一点。</h2><p>从现在有的时间开始，找到适合今天的节奏。</p></footer><p class="prototype-note">记录默认留在本机；AI 仅在你启用并主动请求时发送数据。尚未连接健康设备。</p>`;
+  const trial=trialHTML(s,videoRequest);
+  const slot='<div id="trial-slot">'+trial+'</div>';
+  const videos='<div id="follow-along-slot" class="follow-along-slot">'+followAlongRecommendationsHTML(s,videoRequest,matches)+'</div>';
+  if(s.draft)return `<div class="today-grid">
+    <div class="primary-column">${planHTML(s,ai)}${slot}${videos}</div>
+    <aside class="right-column">
+      <div id="daily-slot">${dailyHTML(s,videoRequest)}</div>
+      <div id="scenes-slot">${scenesHTML(s)}</div>
+    </aside>
+  </div>`;
+  const note=s.notes.at(-1);
+  return `<div class="today-grid agenda-home">
+    <div class="primary-column">
+      ${s.parkedStudioDraft?'<button class="secondary full" data-action="studio-restore">继续未完成的自由训练</button>':''}
+      ${agendaStart(s)}
+      ${slot}
+      ${plannerHTML(s,r,ai)}
+      ${agendaLinks(s,{trial:Boolean(trial)})}
+      ${videos}
+    </div>
+    <aside class="right-column">
+      <div id="scenes-slot">${scenesHTML(s)}</div>
+      ${savedPlansHTML(s)}
+      <details class="scene-legacy"><summary>其他短练与日常关注</summary>
+        <div class="scene-legacy-shortcuts"><button class="secondary" data-preset="mobility">舒展身体 · 10 分钟</button><button class="secondary" data-preset="recovery">慢下来 · 5 分钟</button></div>
+        <div id="daily-slot">${dailyHTML(s,videoRequest)}</div>
+      </details>
+      <div class="agenda-more">
+        <button class="text-button" data-action="observation">${icon('plus')} 记身体感受</button>
+        ${note?`<button class="text-button" data-detail="${esc(note.activityId)}">上次心得 ${icon('arrow')}</button>`:`<button class="text-button" data-nav="library">打开动作库 ${icon('arrow')}</button>`}
+      </div>
+    </aside>
+  </div>`;
 }
 // 我收藏的训练：点「载入」会用今天的状态重新检查，再生成一份可调整的安排。
+function templateDuration(t){
+  return t.items.some(i=>!i.activityId&&i.customName)?'自由记录':t.request.minutes+' 分钟';
+}
 function savedPlansHTML(s) {
   const rows=s.savedPlans||[];if(!rows.length)return '';
-  return `<section class="section saved-plans"><div class="section-heading"><h2>我收藏的训练</h2><span>载入时按今天的状态重新检查</span></div>${[...rows].reverse().map(t=>`<div class="saved-plan card"><div class="saved-plan-main"><strong>${esc(t.name)}</strong><span class="small muted">${t.items.length} 个动作 · ${t.request.minutes} 分钟 · ${places[t.request.place]||''}${t.useCount?` · 练过 ${t.useCount} 次，上次 ${dateText(t.lastUsedAt)}`:''}</span></div><div class="saved-plan-actions"><button class="primary" data-load-template="${esc(t.id)}">载入 ${icon('arrow')}</button><button class="text-button" data-rename-template="${esc(t.id)}">重命名</button><button class="text-button" data-delete-template="${esc(t.id)}">删除</button></div></div>`).join('')}</section>`;
+  return `<section class="section saved-plans"><div class="section-heading"><h2>我收藏的训练</h2><span>载入时按今天的状态重新检查</span></div>${[...rows].reverse().map(t=>`<div class="saved-plan card"><div class="saved-plan-main"><strong>${esc(t.name)}</strong><span class="small muted">${t.items.length} 个动作 · ${templateDuration(t)} · ${places[t.request.place]||''}${t.useCount?` · 练过 ${t.useCount} 次，上次 ${dateText(t.lastUsedAt)}`:''}</span></div><div class="saved-plan-actions"><button class="primary" data-load-template="${esc(t.id)}">载入 ${icon('arrow')}</button>${versionInfo(t)}<button class="text-button" data-rename-template="${esc(t.id)}">重命名</button><button class="text-button" data-delete-template="${esc(t.id)}">删除</button></div></div>`).join('')}</section>`;
 }
 function planFocus(request) {
   return request.focus==='strength' && request.targetRegions?.length ? `力量 · ${regionLabel(request.targetRegions)}` : goals[request.focus];
@@ -132,10 +151,10 @@ function plannerHTML(s,r,ai={}) {
   const hasVideo=canFindVideo&&rankedVideos(s,{...r,userText:ai.text||r.userText||''}).length>0;
   const focus=`<div id="planning-options" class="advanced-options"><label>今天想侧重<select id="focus">${Object.entries(goals).map(([id,l])=>`<option value="${id}" ${r.focus===id?'selected':''}>${l}</option>`).join('')}</select></label><div id="readiness">${choiceGroup('readiness','当前状态',{normal:'状态不错',tired:'有点疲惫',discomfort:'不舒服'},r.readiness,{inputAttributes:'data-readiness'})}</div>${r.focus==='strength'?strengthSelector(r):''}<div class="equipment-line">${icon('gym')}<span>${Array.isArray(r.equipment)?'本次 · '+(esc(r.equipment.map(e=>equipmentLabels[e]).join('、'))||'无器械'):r.place==='gym'?'常见健身房设备与已登记器械':s.profile.equipment.length?esc(s.profile.equipment.map(e=>equipmentLabels[e]).join('、')):'默认无器械'}</span><button class="secondary" data-action="today-equipment">改器械</button></div></div>`;
   const show=Boolean(ai.plannerOpen);
-  const stateLabel={normal:'状态不错',tired:'有点疲惫',discomfort:'不舒服'}[r.readiness];
-  return `<button class="card open-planner" data-action="show-planner" aria-controls="today-settings" ${show?'hidden':''}>
-    <span>${icon('today')}</span><span><strong>帮我安排</strong><small>${r.minutes} 分钟 · ${places[r.place]} · ${esc(planFocus(r))} · ${stateLabel}</small></span>${icon('chevron')}
-  </button>
+  return `<div class="agenda-planning" ${show?'hidden':''}>
+    <button class="open-planner" data-action="show-planner" aria-controls="today-settings">${icon('today')} 帮我安排</button>
+    <button data-preset="office">${icon('office')} 办公 5 分钟</button>
+  </div>
   <section class="card planner planner-compact" id="today-settings" ${show?'':'hidden'}>
     <div class="planner-submit">
       <button class="text-button" data-action="hide-planner">收起设置</button>
@@ -144,6 +163,7 @@ function plannerHTML(s,r,ai={}) {
     <div class="planner-time"><label for="training-minutes">预计运动时间</label><div><input id="training-minutes" type="number" min="10" max="120" step="1" value="${r.minutes}" inputmode="numeric" aria-label="预计运动时间（分钟）"><span>分钟</span></div><input id="training-range" type="range" min="0" max="${timeChoices.length-1}" step="1" value="${timeChoices.indexOf(r.minutes)}" data-minute-choices="${esc(JSON.stringify(timeChoices))}" aria-label="拖动调整运动时间" aria-valuetext="${r.minutes}分钟"><span class="range-limits">10 分钟短练 <span>15分钟档 · 可手输自定义</span><span>120 分钟</span></span></div>
   <div class="planner-fields"><div class="place-options" role="group" aria-label="训练地点">${Object.entries(places).map(([id,label])=>`<button data-place="${id}" class="${r.place===id?'selected':''}" aria-pressed="${r.place===id}">${icon(id)}${label}</button>`).join('')}</div>
   ${plannerPanelsHTML(s,focus,planningReferencesHTML(s))}
+  ${routineOptions(s).length?'<button type="button" class="secondary full routine-plan" data-use-routine="">按我的专项或方案安排 '+icon('chevron')+'</button>':''}
   ${(s.creatorProfiles||[]).some(p=>p.allowedInPlanning)?`<details class="advanced-method"><summary>高级：按某位创作者的方法安排</summary>${methodPickerHTML(s,ai)}</details>`:''}
   <label class="ai-box" ${ai.ready||canFindVideo||r.readiness==='discomfort'||ai.text?'':'hidden'}>
     ${ai.ready?'说说今天想怎么练（可选）':r.readiness==='discomfort'?'今天想怎么练 · 请说明不适部位（仅本机）':'想练什么？匹配收藏中的跟练（仅本机）'}
@@ -167,7 +187,7 @@ function planHTML(s,ai={}) {
 // Before starting: the full list you can review, replace and adjust.
 function preStartPlanHTML(s,ai={}) {
   const p=s.draft;
-  return `<section class="card plan plan-preview"><div class="plan-header"><div><span class="overline">为今天留的一点时间</span><h2>${planFocus(p.request)} · ${p.plannedMinutes+p.transitionMinutes} 分钟</h2><p>${places[p.request.place]} · ${p.items.length} 个活动 · ${p.transitionMinutes} 分钟转换与休息</p></div><button class="secondary plan-cancel" data-action="discard">取消安排</button></div><div class="plan-launch"><button class="primary full" data-action="start" ${ai.busy?'disabled':''}>${icon('play')} 开始这次活动</button></div>${!p.sceneId&&rankedVideos(s,p.request,p.videoPicks).length?`<button class="secondary video-jump" data-action="video-options">也可以改用跟练 ${icon('arrow')}</button>`:''}<div class="plan-reason">${icon('info')}<span>${esc(p.explanation)}${p.unallocatedMinutes>0?` 还有 ${p.unallocatedMinutes} 分钟留白，不为填满时间增加动作。`:''}${p.cautions?.length?p.cautions.map(c=>`<br>${esc(c)}`).join(''):''}</span></div>${p.knowledgeUsed?.length?`<div class="plan-knowledge">${icon('bookmark')}<span>参考了你的知识库：${p.knowledgeUsed.map(k=>`「${esc(k.title)}」${safeURL(k.url)?` <a class="text-button" href="${esc(safeURL(k.url))}" target="_blank" rel="noopener noreferrer">打开来源视频 ${icon('arrow')}</a>`:''}`).join('')}</span></div>`:p.usedCorpus===false?'<div class="plan-knowledge muted">这次没有参考你的知识库。</div>':''}${methodReportHTML(p)}${regionCoverageHTML(p)}<div class="plan-items">${p.items.map((i,index)=>{const a=getActivity(i.activityId);return `<div class="plan-item ${i.status}"><span class="order">${String(index+1).padStart(2,'0')}</span><div class="plan-item-main"><button class="item-title" data-detail="${a.id}">${a.name}</button><p>${goals[a.category]} · ${i.plannedMinutes} 分钟</p>${prescriptionHTML(i,s)}${activityVideoLinksHTML(s,a.id,a)}${getNote(s,a.id)?`<div class="mini-note">${icon('bookmark')}${esc(getNote(s,a.id))}</div>`:''}</div><div class="item-actions"><button class="icon-button" data-replace="${i.id}" ${p.sceneId?'disabled title="场景清单已确认，不在此替换"':''} aria-label="替换${a.name}">${icon('swap')}</button></div></div>`;}).join('')}</div><div class="plan-footer">${ai.ready&&!p.sceneId&&(p.source==='ai'||p.source==='saved')?`<div class="ai-adjust"><input id="ai-adjust-text" maxlength="300" value="${esc(ai.adjustText||'')}" placeholder="想怎么调整？例如：换掉引体、再短一点、多练核心" aria-label="调整要求"><button class="secondary" data-action="ai-adjust" ${ai.busy?'disabled':''}>${ai.busy?'调整中…':'调整'}</button></div>`:''}<button class="secondary full save-template" data-action="save-template">${icon('bookmark')} ${p.templateId?'另存为新的收藏':'收藏这套训练'}</button></div></section>`;
+  return `<section class="card plan plan-preview"><div class="plan-header"><div><span class="overline">为今天留的一点时间</span><h2>${planFocus(p.request)} · ${p.plannedMinutes+p.transitionMinutes} 分钟</h2><p>${places[p.request.place]} · ${p.items.length} 个活动 · ${p.transitionMinutes} 分钟转换与休息</p></div><button class="secondary plan-cancel" data-action="discard">取消安排</button></div><div class="plan-launch"><button class="primary full" data-action="start" ${ai.busy?'disabled':''}>${icon('play')} 开始这次活动</button></div>${!p.sceneId&&s.sessions.length&&p.source!=='free'?'<button class="text-button plan-history" data-action="plan-changes">根据实练调整</button>':''}${!p.sceneId&&rankedVideos(s,p.request,p.videoPicks).length?`<button class="secondary video-jump" data-action="video-options">也可以改用跟练 ${icon('arrow')}</button>`:''}<div class="plan-reason">${icon('info')}<span>${esc(p.explanation)}${p.unallocatedMinutes>0?` 还有 ${p.unallocatedMinutes} 分钟留白，不为填满时间增加动作。`:''}${p.cautions?.length?p.cautions.map(c=>`<br>${esc(c)}`).join(''):''}</span></div>${p.knowledgeUsed?.length?`<div class="plan-knowledge">${icon('bookmark')}<span>参考了你的知识库：${p.knowledgeUsed.map(k=>`「${esc(k.title)}」${safeURL(k.url)?` <a class="text-button" href="${esc(safeURL(k.url))}" target="_blank" rel="noopener noreferrer">打开来源视频 ${icon('arrow')}</a>`:''}`).join('')}</span></div>`:p.usedCorpus===false?'<div class="plan-knowledge muted">这次没有参考你的知识库。</div>':''}${methodReportHTML(p)}${regionCoverageHTML(p)}<div class="plan-items">${p.items.map((i,index)=>{const a=getActivity(i.activityId);return `<div class="plan-item ${i.status}"><span class="order">${String(index+1).padStart(2,'0')}</span><div class="plan-item-main"><button class="item-title" data-detail="${a.id}">${a.name}</button><p>${goals[a.category]} · ${i.plannedMinutes} 分钟</p>${prescriptionHTML(i,s)}${decisionHTML(i)}${activityVideoLinksHTML(s,a.id,a)}${getNote(s,a.id)?`<div class="mini-note">${icon('bookmark')}${esc(getNote(s,a.id))}</div>`:''}</div><div class="item-actions"><button class="icon-button" data-replace="${i.id}" ${p.sceneId?'disabled title="场景清单已确认，不在此替换"':''} aria-label="替换${a.name}">${icon('swap')}</button></div></div>`;}).join('')}</div><div class="plan-footer">${ai.ready&&!p.sceneId&&(p.source==='ai'||p.source==='saved')?`<div class="ai-adjust"><input id="ai-adjust-text" maxlength="300" value="${esc(ai.adjustText||'')}" placeholder="想怎么调整？例如：换掉引体、再短一点、多练核心" aria-label="调整要求"><button class="secondary" data-action="ai-adjust" ${ai.busy?'disabled':''}>${ai.busy?'调整中…':'调整'}</button></div>`:''}<button class="secondary full save-template" data-action="save-template">${icon('bookmark')} ${p.templateId?'另存为新的收藏':'收藏这套训练'}</button><button type="button" class="text-button" data-issue-at="plan">记录安排问题</button></div></section>`;
 }
 // In progress: one focused card at a time; the rest folds into 「看全部」. Rest countdown lives in #rest (app.js).
 function runningHTML(s) {
@@ -196,9 +216,9 @@ function runningHTML(s) {
 function sessionTitle(session){
   const plan=session.planSnapshot;
   const done=session.items.filter(i=>i.status==='completed');
-  const title=plan?.sceneName?esc(plan.sceneName):done.length&&done.every(i=>i.followRecord)?'视频跟练':plan?.source==='free'?'自由训练':plan?planFocus(plan.request):session.source==='daily_confirmed'?'日常活动':'补记的训练';
+  const title=plan?.templateRevision?esc(plan.templateRevision.name)+' · 第 '+esc(plan.templateRevision.number)+' 版':plan?.topicSnapshot?esc(plan.topicSnapshot.name)+' · 第 '+plan.topicSnapshot.number+' 版':plan?.sceneName?esc(plan.sceneName):done.length&&done.every(i=>i.followRecord)?'视频跟练':plan?.source==='free'?'自由训练':plan?planFocus(plan.request):session.source==='daily_confirmed'?'日常活动':'补记的训练';
   const place=Object.hasOwn(session,'actualPlace')?session.actualPlace:plan?.source==='free'?null:plan?.request.place;
-  return [title,places[place]].filter(Boolean).join(' · ');
+  return [plan?.routineOrigin?.sceneName?esc(plan.routineOrigin.sceneName):'',title,places[place]].filter(Boolean).join(' · ');
 }
 function sessionHighlights(s){
   const done=s.items.filter(i=>i.status==='completed');
@@ -220,16 +240,34 @@ export function sessionReviewHTML(s){
     <p class="small muted">${esc(stats.join(' · '))}</p>
     ${s.feedback?`<p class="session-quote">${esc(s.feedback)}</p>`:''}
     ${done.map(i=>`<article><strong>${esc(activityName(i))}</strong>
-      ${i.followRecord?`<p class="small">${followSummary(i)}</p>${safeURL(i.followRecord.url)?`<a class="text-button" href="${esc(safeURL(i.followRecord.url))}" target="_blank" rel="noopener noreferrer">打开原视频 ${icon('arrow')}</a>`:''}`:recordedSetsHTML(i)}
+      ${decisionHTML(i)}${i.followRecord?`<p class="small">${followSummary(i)}</p>${safeURL(i.followRecord.url)?`<a class="text-button" href="${esc(safeURL(i.followRecord.url))}" target="_blank" rel="noopener noreferrer">打开原视频 ${icon('arrow')}</a>`:''}`:recordedSetsHTML(i)}
       ${!i.followRecord&&i.actualMinutes?`<p>${esc(i.actualMinutes)} 分钟</p>`:''}
       ${i.actualDistanceKm?`<p>${esc(i.actualDistanceKm)} 公里</p>`:''}
-      ${i.feedback?`<p class="small">${esc(i.feedback)}</p>`:''}</article>`).join('')}
+      ${i.feedback?`<p class="small">${esc(i.feedback)}</p>`:''}
+      ${i.customName&&!i.activityId&&!i.followRecord?`<button class="text-button identity-open" type="button" data-match-session="${esc(s.id)}" data-match-item="${esc(i.id)}">${esc(matchLabel(i))} ${icon('arrow')}</button>`:''}
+      </article>`).join('')}
     ${skipped?`<details><summary>未完成的项目</summary>${esc(s.items.filter(i=>i.status!=='completed').map(activityName).join('、'))}</details>`:''}
   </div>`;
 }
 
 export function recordsHTML(s,ai={}) {
-  return `${`<header class="records-heading"><h1>训练记录</h1><div class="records-actions"><button class="primary" data-action="manual-log">${icon('plus')} 记一笔</button><button class="secondary" data-action="ai-log">粘贴记录</button><button class="secondary" data-action="training-clips">训练短片</button><details class="records-backups"><summary>备份</summary><div><button class="secondary" data-action="import">恢复备份</button><button class="secondary" data-action="export">${icon('download')} 导出记录</button></div></details></div></header>`}${s.sessions.length?`<div class="timeline">${[...s.sessions].reverse().map(s=>`<button class="session-card card" data-session="${s.id}"><div class="session-date"><strong>${dateText(s.endedAt,{day:'numeric'})}</strong><span>${dateText(s.endedAt,{month:'long'})}</span></div><div class="session-info"><h3>${sessionTitle(s)}</h3><p>${sessionHighlights(s)}</p><span>${s.actualMinutes==null?'未填写实际时长':`${s.actualMinutes} 分钟`}${s.effort?` · 费力程度 ${s.effort}/10`:''}</span>${s.feedback?`<div class="session-quote">“${esc(s.feedback)}”</div>`:''}</div>${icon('chevron')}</button>`).join('')}</div>`:`<section class="card">${empty('第一条记录，等你开始','完成一次训练后，确认的动作和感受会自动出现在这里。',`<button class="primary" data-nav="today">安排今天的活动 ${icon('arrow')}</button>`)}</section>`}<section class="section"><div class="section-heading"><h2>身体随记</h2><button class="text-button" data-action="observation">${icon('plus')} 记身体状态</button></div>${s.observations.length?`<div class="observation-list">${[...s.observations].reverse().map(o=>`<article class="card observation"><span class="overline">${dateText(o.createdAt)}</span><p>${esc(o.text)}</p><span class="small muted">个人感受 · 尚未进行专业评估</span></article>`).join('')}</div>`:'<p class="muted">暂时没有身体随记。睡眠、疲劳或不适，都可以记录在这里。</p>'}</section>`;
+  return `<section class="journal-page">
+    <header class="records-actions">
+      <div class="journal-head"><h1>记录</h1><button class="text-button" data-action="ai-log">粘贴记录</button><button class="primary" data-action="manual-log">${icon('plus')} 记一笔</button></div>
+      <nav class="journal-nav" aria-label="记录视图">
+        <button data-nav="records" aria-current="page">实练</button>
+        <button data-action="trends">训练趋势</button>
+        <button data-action="memories">个人经历</button>
+      </nav>
+      <div class="journal-tools"><h2>训练记录</h2><button class="text-button" data-action="month-review">月度复盘 ${icon('arrow')}</button></div>
+    </header>
+    ${s.sessions.length?`<div class="timeline">${[...s.sessions].sort((a,b)=>Date.parse(b.endedAt)-Date.parse(a.endedAt)).map(s=>`<button class="session-card card" data-session="${s.id}"><div class="session-date"><strong>${dateText(s.endedAt,{day:'numeric'})}</strong><span>${dateText(s.endedAt,{month:'long'})}</span></div><div class="session-info"><h3>${sessionTitle(s)}</h3><p>${sessionHighlights(s)}</p><span>${s.actualMinutes==null?'未填写实际时长':`${s.actualMinutes} 分钟`}${s.effort?` · 费力程度 ${s.effort}/10`:''}</span>${s.feedback?`<div class="session-quote">“${esc(s.feedback)}”</div>`:''}</div>${icon('chevron')}</button>`).join('')}</div>`:`<section class="card">${empty('第一条记录，等你开始','完成一次训练后，确认的动作和感受会自动出现在这里。',`<button class="primary" data-nav="today">安排今天的活动 ${icon('arrow')}</button>`)}</section>`}
+    <div class="journal-secondary">
+      <button class="text-button" data-action="training-clips">${icon('play')} 训练短片</button>
+      <details class="records-backups"><summary>备份</summary><div><button class="secondary" data-action="import">恢复备份</button><button class="secondary" data-action="export">${icon('download')} 导出记录</button></div></details>
+    </div>
+    <section class="section"><div class="section-heading"><h2>身体随记</h2><button class="text-button" data-action="observation">${icon('plus')} 记身体状态</button></div>${s.observations.length?`<div class="observation-list">${[...s.observations].reverse().map(o=>`<article class="card observation"><span class="overline">${dateText(o.createdAt)}</span><p>${esc(o.text)}</p><span class="small muted">个人感受 · 尚未进行专业评估</span></article>`).join('')}</div>`:'<p class="muted">暂时没有身体随记。睡眠、疲劳或不适，都可以记录在这里。</p>'}</section>
+  </section>`;
 }
 // 主题总结：AI 按主题归纳整个知识库；新内容攒够了在这里提示整理。
 function topicSectionHTML(s) {
@@ -282,9 +320,9 @@ export function knowledgeHTML(s,filter,topic='',kind='',use='',detailId=null) {
     const xhsNeedsRead=c?.platform==='xiaohongshu'&&c?.ingestStatus==='transcribed'&&!c?.cardDraft&&!c?.noteBody&&!c?.transcript?.text&&!c?.imageEvidence?.length&&!c?.videoEvidence?.length;
     const status=c?.manualSummary?'你的手动总结 · 原视频已保留':c?.videoAnalysis?.provider==='bailian_omni_video_url'?`长视频 Omni 音画摘要 · ${c?.videoAnalysis?.frameCapture?.cached?`已取 ${c.videoAnalysis.frameCapture.cached} 帧`:'未取到帧'}，待核对`:c?.videoAnalysis?.provider==='bailian_video_url'?'长视频 AI 画面摘要 · 无截图，待核对':c?.ingestStatus==='queued'?'云端正在读取来源内容':c?.cardDraft?'知识卡草稿待核对':c?.ingestStatus==='transcribed'&&c?.transcript?.model==='platform-subtitle'&&!c?.videoEvidence?.length?'仅取得平台字幕，未完成画面理解':c?.ingestStatus==='transcribed'?(c?.imageAnalysis?'图文图片已分析 · 待核对':c?.videoAnalysis?'视频已解析':c?.noteBody?'小红书笔记正文已读取':c?.platform==='xiaohongshu'?'仅保存分享文案，笔记正文未读取':'视频已转成文字'):c?.ingestStatus==='failed'?'自动整理未完成':hasText?'有来源文字':'待补充内容';
     const notebook=notebookReadModel(shown,c||{});
-    const actionSegments=Array.isArray(c?.actionSegments)?c.actionSegments:[];
+    const actionSegments=[...(c?.focusSegments||[]),...(Array.isArray(c?.actionSegments)?c.actionSegments:[])];
     const segmentTitle=typeOf(k)==='follow_along'?'跟练流程':'视频动作片段';
-    const segmentsHTML=actionSegments.length?`<details class="video-action-segments" ${typeOf(k)!=='follow_along'?'open':''}><summary>${segmentTitle}（${actionSegments.length}）</summary><p class="small muted">云端预览按本任务保留 ${previewDaysFor(c)} 天；保存为动作配图后另存本机。</p>${actionSegments.map(seg=>sourceTileHTML(s,c,seg,`<div class="video-action-time">${time(seg.startMs)}–${time(seg.endMs)} · ${esc(seg.name||'待确认动作')}</div>${sourcePointsHTML(notebook.actionPoints.get(seg.id)||[])}${seg.evidence.some(e=>e.evidenceSource==='workflow_model')?'<span class="badge warm">AI 画面描述 · 待核对</span>':''}${seg.thumbnail?`<img class="video-action-image" data-frame-capture="${esc(c.id)}" data-frame-segment="${esc(seg.id)}" alt="${esc(seg.name||'动作')}代表画面" loading="lazy">`:'<p class="small muted">这段暂时没有可用截图。</p>'}<details class="notebook-observation"><summary>查看画面记录</summary><p>${esc(seg.description||'')}</p></details>${seg.instruction?`<p class="small">口播 / 字幕：${esc(seg.instruction)}</p>`:''}${seg.uncertainty?`<p class="small muted">待确认：${esc(seg.uncertainty)}</p>`:''}<details class="notebook-source"><summary>查看片段依据</summary><blockquote>${seg.evidence.map(e=>`「${esc(e.quote)}」`).join('；')}</blockquote></details><div class="source-tile-actions"><button class="secondary" data-extract-action-segment="${esc(k.id)}" data-segment-id="${esc(seg.id)}">提取动作</button><button class="secondary" data-manual-activity="${esc(c.id)}" data-source-type="action" data-source-id="${esc(seg.id)}">手动添加</button></div>`)).join('')}</details>`:'';
+    const segmentsHTML=actionSegments.length?`<details class="video-action-segments" ${typeOf(k)!=='follow_along'?'open':''}><summary>${segmentTitle}（${actionSegments.length}）</summary><p class="small muted">本人选段保留核对过的文字。云端预览保留 ${previewDaysFor(c)} 天。</p>${actionSegments.map(seg=>sourceTileHTML(s,c,seg,`<div class="video-action-time">${seg.local?'本人选段 '+seg.startMs/1000+'–'+seg.endMs/1000+' 秒':time(seg.startMs)+'–'+time(seg.endMs)} · ${esc(seg.name||'待确认动作')}</div>${sourcePointsHTML(notebook.actionPoints.get(seg.id)||[])}${seg.evidence.some(e=>e.evidenceSource==='workflow_model')?'<span class="badge warm">AI 画面描述 · 待核对</span>':''}${seg.thumbnail?`<img class="video-action-image" data-frame-capture="${esc(c.id)}" data-frame-segment="${esc(seg.id)}" alt="${esc(seg.name||'动作')}代表画面" loading="lazy">`:seg.local?'':'<p class="small muted">这段暂时没有可用截图。</p>'}<details class="notebook-observation"><summary>查看画面记录</summary><p>${esc(seg.description||'')}</p></details>${seg.instruction?`<p class="small">口播 / 字幕：${esc(seg.instruction)}</p>`:''}${seg.uncertainty?`<p class="small muted">待确认：${esc(seg.uncertainty)}</p>`:''}<details class="notebook-source"><summary>查看片段依据</summary><blockquote>${seg.evidence.map(e=>`「${esc(e.quote)}」`).join('；')}</blockquote></details><div class="source-tile-actions"><button class="secondary" data-extract-action-segment="${esc(k.id)}" data-segment-id="${esc(seg.id)}">提取动作</button><button class="secondary" data-manual-activity="${esc(c.id)}" data-source-type="action" data-source-id="${esc(seg.id)}">手动添加</button></div>${seg.local?`<button class="text-button" data-focus-remove="${esc(seg.id)}" data-parent="${esc(c.id)}">移除选段</button>`:''}`)).join('')}</details>`:'';
     const omniEvidence=Array.isArray(c?.videoEvidence)&&c.videoAnalysis?.provider==='bailian_omni_video_url'?c.videoEvidence.filter(x=>x.kind==='omni_audio_video_summary'):[];
     const omniSegmentsHTML=omniEvidence.length?`<details class="video-action-segments omni-action-segments" ${typeOf(k)!=='follow_along'?'open':''}><summary>Omni 时间分段与动作提取（${omniEvidence.length} 段）</summary><p class="small muted">这些时间段是 AI 对整段声画的摘要，不是逐字稿。可用时会显示从原视频解码保存的代表帧；云端预览按本任务保留 ${previewDaysFor(c)} 天；保存动作前仍请打开原视频核对，动作默认仅手动使用。</p>${omniEvidence.map(item=>sourceTileHTML(s,c,{...item,omni:true},`<div class="video-action-time">${time(item.startMs)}–${time(item.endMs)}</div>${sourcePointsHTML(notebook.omniPoints.get(`vision:${c.videoEvidence.indexOf(item)}`)||[])}<span class="badge warm">Omni 音画摘要 · 待核对</span>${item.thumbnail?`<img class="video-action-image" data-frame-capture="${esc(c.id)}" data-frame-segment="${esc(item.id)}" alt="${time(item.frameAtMs)} 视频帧" loading="lazy">`: `<p class="small muted">${item.frameStatus==='extractor_unavailable'?'暂未取得截图；分段摘要仍可查看。':item.frameStatus==='timeout'?'该段取帧超时；可打开原视频核对。':'这段暂时没有可用的代表帧。'}</p>`}<details class="notebook-observation"><summary>查看音画记录</summary><p>${esc(item.text)}</p></details><div class="source-tile-actions"><button class="secondary" data-extract-omni-segment="${esc(k.id)}" data-evidence-id="${esc(item.id)}">提取动作</button><button class="secondary" data-manual-activity="${esc(c.id)}" data-source-type="omni" data-source-id="${esc(item.id)}">手动添加</button></div>`)).join('')}</details>`:'';
     const images=knowledgeImageSections(s,k,c,notebook.imagePoints);
@@ -327,35 +365,58 @@ export function knowledgeHTML(s,filter,topic='',kind='',use='',detailId=null) {
     const evidenceKind=entryKind(k,c),trust=entryTrust(k,evidenceKind);
     const type=typeOf(k),hasPractice=Boolean(media||k.activityIds?.length);
     const useNote=type==='training_plan'?'保留来源方案，再按你的条件生成安排。':type==='follow_along'?(k.followAlong?'可直接打开原片跟练。':'先核实是否能连续跟做，再确认跟练。'):hasPractice?'动作提取与知识核对分别保存。':'仅阅读也能收藏。';
+    const moreVideo=`${c?.rawUrl&&!c.imageAnalysis&&!queued?`<button type="button" class="text-button" data-focus-video="${esc(c.id)}">本机原片选段</button>`:''}
+    ${!k.followAlong&&safeURL(sourceUrl)&&!c?.imageAnalysis?`<button type="button" class="text-button once-link" data-record-once="${esc(k.id)}">跟着练过？记这一次</button>`:''}`;
     return `<article class="card knowledge-card knowledge-detail state-${p.id}" data-knowledge-id="${esc(k.id)}"><header class="knowledge-detail-heading"><div class="knowledge-preview-top">${primaryShareUseHTML(k,c,true)}${knowledgeStateHTML(parts.length?{...p,label:"知识"+p.label}:p)}<span class="knowledge-preview-kind">${esc(SOURCE_KINDS[evidenceKind])}</span></div><h1 id="knowledge-detail-title" tabindex="-1">${esc(cleanKnowledgeTitle(k.status==='inbox'&&c?.sourceBrief?.title||k.title))}</h1><p class="knowledge-author">${esc(k.sourceTitle||c?.sourceTitle||"我的收藏")}${video?' · '+(duration?durationLabel(duration):'片长待确认'):''}</p>${p.notice?`<p class="knowledge-update-note">${esc(p.notice)}</p>`:""}${limitNote}<div class="knowledge-detail-actions">${actions}${sourceLink}${knowledgeAskButton(k.id)}</div>${progress}
     ${!parts.length?dates:''}</header>
-    ${!k.followAlong&&safeURL(sourceUrl)&&!c?.imageAnalysis?`<button type="button" class="text-button once-link" data-record-once="${esc(k.id)}">跟着练过？记这一次</button>`:''}
+    <div class="resource-actions">
+    <button type="button" class="text-button trial-quick" data-trial-card="${esc(k.id)}">${icon('bookmark')} 留到下次${k.trialIdeas?.length?' · '+k.trialIdeas.length+' 条':''}</button>
+    ${topicInvitation(s,k)}
+    ${!parts.length?moreVideo:''}
     ${c?.savedFor?.length?`<p class="small muted">我的用途 · ${esc(c.savedFor.join('、'))}</p>`:''}
+    </div>
     ${hasOverview?sourceBriefHTML(c.sourceBrief,{draft:true,durationMs:c.resolvedSource?.durationMs}):''}
     <div id="knowledge-video">${shareFeatureDisplay(k)}${followAlongDetailHTML(k,c)}${!parts.length&&video&&!k.followAlong&&type!=='follow_along'&&k.primaryShareUse!=='follow'?`<div class="video-next"><span>可同步跟着原片练习？</span><button class="secondary" data-follow-edit="${esc(k.id)}">设为跟练</button></div>`:''}</div>
     ${parts.length?`<section class="knowledge-detail-section media-first" id="knowledge-practice">${media}</section>`:''}
+    ${parts.length&&moreVideo.trim()?'<div class="resource-actions">'+moreVideo+'</div>':''}
     ${hasOverview?'':sourceBriefHTML(shown.sourceBrief||c?.sourceBrief,{draft:k.status!=='saved'||!shown.sourceBrief,durationMs:c?.resolvedSource?.durationMs})}${authorStatementsHTML(shown.authorStatements)}${type==='follow_along'?'<details class="follow-supporting"><summary>查看来源笔记与可选动作</summary>':''}
     <section id="knowledge-reading" class="knowledge-detail-section notebook-content"><div class="notebook-section-heading"><span>阅读笔记</span><h2>内容与观点</h2></div>${k.linkOnly?'':`<p class="notebook-use-note">${useNote}</p>`}${shown.sourceBrief||c?.sourceBrief?'<details><summary>补充摘要</summary>':''}${notebookSummaryHTML(shown,badTranscript&&k.status!=='saved'?'未取得可用画面；现有字幕疑似歌词，不能据此提取动作。':k.linkOnly?k.text||'原链接已保存。':k.text)}${shown.sourceBrief||c?.sourceBrief?'</details>':''}${lowTrust(trust)?`<p class="knowledge-trust-note">${icon("info")}${esc(TRUST_LEVELS[trust])}；入库不代表已经专业验证。</p>`:""}${notebook.count?`<p class="notebook-count">共 ${notebook.count} 条观点 · 每条可展开查看来源依据</p>`:""}<div class="knowledge-claims">${claimsHTML}</div>${k.packImageIds?.length?`<div class="pack-images">${k.packImageIds.map(id=>`<img data-local-image="${esc(id)}" alt="资料包配图">`).join('')}</div>`:''}${parts.length?'':media}${planDetail}${images.references}${k.activityIds?.length&&(!parts.length||finished!==parts.length)?`<div class="notebook-linked"><span class="small muted">已关联的动作</span><div class="tags">${k.activityIds.map(id=>`<button class="badge" data-detail="${esc(id)}">${esc(getActivity(id)?.name||id)}</button>`).join("")}</div></div>`:""}${normalizeTopics(k.topics).length?`<div class="tags">${normalizeTopics(k.topics).map(t=>`<button class="badge topic" data-knowledge-topic="${esc(t)}"># ${esc(t)}</button>`).join("")}</div>`:""}</section>${type==='follow_along'?'</details>':''}
     <section class="knowledge-detail-section notebook-record"><details class="knowledge-source-record"><summary>来源记录</summary>${parts.length?dates:''}${knowledgeFlowHTML(p)}<p class="small muted">${status}</p>${transcript}${c?.ingestWarning?`<p class="knowledge-update-note">${esc(c.ingestWarning)}</p>`:""}${c?.ingestStatus==="failed"?`<details class="knowledge-error"><summary>查看本次未完成的原因</summary><p>${esc(c.ingestError||"链接已保留，可稍后重试。")}</p>${c.lastIngestAttempt?.id?`<p class="small muted">任务 ${esc(c.lastIngestAttempt.id.slice(0,8))} · ${esc(c.lastIngestAttempt.pipelineVersion||"")}</p>`:""}</details>`:""}${k.title!==cleanKnowledgeTitle(k.title)?`<details><summary>原始标题</summary><p>${esc(k.title)}</p></details>`:""}</details></section>
-    <section class="knowledge-detail-section notebook-feedback"><h2>我的实践</h2><p class="small muted">记录你怎么用这条收藏、实际感受和下次的打算。</p><button class="secondary" data-feedback-open="${esc(k.id)}">我的实践与反馈${(s.sourceFeedback||[]).filter(x=>x.knowledgeId===k.id).length?` · ${(s.sourceFeedback||[]).filter(x=>x.knowledgeId===k.id).length} 条`:''}</button></section>
-    <section class="knowledge-detail-section knowledge-more"><h2>更多操作</h2>${k.useInPlanning?'<p class="small muted">已允许作为训练安排参考，仍受当天安全与器械条件限制。</p>':""}<div class="knowledge-management">${c?.rawUrl&&!queued?`<button class="secondary" data-organize-share="${esc(c.id)}">AI 整理</button>`:''}${c?.rawUrl&&k.status==='inbox'&&!queued&&!c.cardDraft?`<button class="secondary" data-link-bookmark="${esc(c.id)}">只收藏</button>`:''}${k.status==='saved'&&safeURL(sourceUrl)&&!video&&!k.followAlong&&type!=='follow_along'?`<button class="secondary" data-follow-edit="${esc(k.id)}">设为跟练资源</button>`:''}${k.status==="saved"&&!k.linkOnly&&hasText&&(hasPractice||['movement_demo','mixed'].includes(type)||!type)?`<button class="secondary" data-extract-activities="${esc(k.id)}">${icon("plus")} 提取动作</button>`:""}<button class="secondary" data-edit-knowledge="${esc(k.id)}">${icon("edit")} 编辑内容</button></div>${moreActions?`<details class="knowledge-reprocess"><summary>重新整理与其他操作</summary><div class="knowledge-management">${makeBrief}${moreActions}</div></details>`:""}<div class="knowledge-management"><button class="secondary knowledge-delete" data-delete-knowledge="${esc(k.id)}">删除这条知识</button></div></section></article>`;
+    <section class="knowledge-detail-section notebook-feedback"><h2>我的实践</h2>${personalIdeasHTML(k)}<p class="small muted">记录你怎么用这条收藏、实际感受和下次的打算。</p><button class="secondary" data-feedback-open="${esc(k.id)}">我的实践与反馈${(s.sourceFeedback||[]).filter(x=>x.knowledgeId===k.id).length?` · ${(s.sourceFeedback||[]).filter(x=>x.knowledgeId===k.id).length} 条`:''}</button></section>
+    <section class="knowledge-detail-section knowledge-more"><h2>更多操作</h2>${k.useInPlanning?'<p class="small muted">已允许作为训练安排参考，仍受当天安全与器械条件限制。</p>':""}<div class="knowledge-management"><button type="button" class="secondary" data-issue-at="knowledge" data-issue-source="${esc(k.id)}">记一条整理问题</button>${c?.rawUrl&&!queued?`<button class="secondary" data-organize-share="${esc(c.id)}">AI 整理</button>`:''}${c?.rawUrl&&k.status==='inbox'&&!queued&&!c.cardDraft?`<button class="secondary" data-link-bookmark="${esc(c.id)}">只收藏</button>`:''}${k.status==='saved'&&safeURL(sourceUrl)&&!video&&!k.followAlong&&type!=='follow_along'?`<button class="secondary" data-follow-edit="${esc(k.id)}">设为跟练资源</button>`:''}${k.status==="saved"&&!k.linkOnly&&hasText&&(hasPractice||['movement_demo','mixed'].includes(type)||!type)?`<button class="secondary" data-extract-activities="${esc(k.id)}">${icon("plus")} 提取动作</button>`:""}<button class="secondary" data-edit-knowledge="${esc(k.id)}">${icon("edit")} 编辑内容</button></div>${moreActions?`<details class="knowledge-reprocess"><summary>重新整理与其他操作</summary><div class="knowledge-management">${makeBrief}${moreActions}</div></details>`:""}<div class="knowledge-management"><button class="secondary knowledge-delete" data-delete-knowledge="${esc(k.id)}">删除这条知识</button></div></section></article>`;
   }).join('');
   if(detailId){
     const c=rows[0]&&captureFor(rows[0]);
     const hasOutline=c&&sourceOutline(c,rows[0]);
-    return `<div class="knowledge-detail-page"><div class="source-detail-nav"><button class="text-button knowledge-back" data-action="knowledge-back">← 返回知识库</button>
+    return `<div class="knowledge-detail-page"><div class="source-detail-nav"><button class="text-button knowledge-back" data-action="knowledge-back">← 返回资料库</button>
       ${hasOutline?`<button class="text-button" data-source-outline="${esc(c.id)}">回看目录</button>`:''}
       ${cards?'<button class="text-button reading-jump" data-jump="knowledge-reading">查看笔记 ↓</button>':''}</div>${cards||empty('这条内容已不存在','可以返回知识库查看其他收藏。')}</div>`;
   }
-  return `<section class="knowledge-entry" aria-label="知识库入口"><div class="pack-header"><h1>知识库</h1>${packButton("knowledge")}</div><div class="knowledge-main-actions"><button class="secondary" data-action="knowledge-ask">${icon('knowledge')}<span>问我的知识库</span></button><button class="primary" data-action="capture">${icon('link')}<span>收藏一条分享</span></button></div><div class="knowledge-secondary-actions"><button class="secondary" data-action="book" aria-label="书摘" title="书摘与读书笔记">${icon('bookmark')}<span>书摘</span></button><button class="secondary" data-action="knowledge-search" aria-label="AI 搜索" title="AI 联网搜索">${icon('search')}<span>AI 搜索</span></button><button class="secondary" data-action="add-knowledge" aria-label="写想法" title="写下自己的想法">${icon('edit')}<span>写想法</span></button></div></section><div class="filter-pills">${[['all','全部内容'],['inbox','未入库'],['saved','已入库']].map(([v,l])=>`<button class="pill ${v===filter?'selected':''}" data-knowledge-filter="${v}">${l}</button>`).join('')}</div><div class="filter-pills kind-pills" role="group" aria-label="按来源筛选">${[['','全部来源'],...Object.entries(SOURCE_KINDS)].map(([v,l])=>`<button class="pill ${v===kind?'selected':''}" data-knowledge-kind="${v}">${l}</button>`).join('')}</div>${(()=>{const topics=corpusTopics(s);return topics.length?`<div class="filter-pills topic-pills" role="group" aria-label="按主题筛选">${topic?`<button class="pill selected" data-knowledge-topic="">#${esc(topic)} ✕</button>`:''}${topics.filter(t=>t.topic!==topic).slice(0,20).map(t=>`<button class="pill" data-knowledge-topic="${esc(t.topic)}">#${esc(t.topic)} <small>${t.count}</small></button>`).join('')}</div>`:'';})()}${(()=>{const u=storageUsage(s);return u.level==='ok'?'':`<div class="notice ${u.level==='full'?'error':''}">本机存储已用 ${u.text}。${u.level==='full'?'快满了，请先导出备份；之后会迁到容量更大的存储。':'书只存摘录和笔记，不存全文。'}</div>`;})()}<div class="knowledge-grid">${cards||empty('这里还没有内容','收藏一条分享，或换一个分类。')}</div>${topicSectionHTML(s)}${methodSectionHTML(s)}<p class="prototype-note">知识库是长期保存的个人语料，不设数量上限；本机存储已用 ${storageUsage(s).text}。视频接入上限 30 分钟；15 分钟内支持解析器证据和关键帧，15～30 分钟通过阿里云 FC 生成 Omni 音画摘要和分段截图（口播非逐字稿，保存前请核对）；Cloudflare 对超过 15 分钟的视频会提示切换线路。小红书图文只整理正文。需要在「我的身体 → 自动视频整理」配置你自己的云端服务；失败也会保留原始链接。</p>`;
+  return `<section class="collection-actions"><details class="shelf-tools"><summary>更多工具 ${icon('chevron')}</summary><div class="shelf-tools-line"><button class="text-button" data-all-specialties>管理专项</button>${packButton("knowledge")}</div><div class="knowledge-secondary-actions"><button class="secondary" data-action="book" aria-label="书摘" title="书摘与读书笔记">${icon('bookmark')}<span>书摘</span></button><button class="secondary" data-action="knowledge-search" aria-label="AI 搜索" title="AI 联网搜索">${icon('search')}<span>AI 搜索</span></button><button class="secondary" data-action="add-knowledge" aria-label="写想法" title="写下自己的想法">${icon('edit')}<span>写想法</span></button></div></details></section><div class="filter-pills">${[['all','全部内容'],['inbox','未入库'],['saved','已入库']].map(([v,l])=>`<button class="pill ${v===filter?'selected':''}" data-knowledge-filter="${v}">${l}</button>`).join('')}</div><div class="filter-pills kind-pills" role="group" aria-label="按来源筛选">${[['','全部来源'],...Object.entries(SOURCE_KINDS)].map(([v,l])=>`<button class="pill ${v===kind?'selected':''}" data-knowledge-kind="${v}">${l}</button>`).join('')}</div>${(()=>{const topics=corpusTopics(s);return topics.length?`<div class="filter-pills topic-pills" role="group" aria-label="按主题筛选">${topic?`<button class="pill selected" data-knowledge-topic="">#${esc(topic)} ✕</button>`:''}${topics.filter(t=>t.topic!==topic).slice(0,20).map(t=>`<button class="pill" data-knowledge-topic="${esc(t.topic)}">#${esc(t.topic)} <small>${t.count}</small></button>`).join('')}</div>`:'';})()}${(()=>{const u=storageUsage(s);return u.level==='ok'?'':`<div class="notice ${u.level==='full'?'error':''}">本机存储已用 ${u.text}。${u.level==='full'?'快满了，请先导出备份；之后会迁到容量更大的存储。':'书只存摘录和笔记，不存全文。'}</div>`;})()}<div class="knowledge-grid">${cards||empty('这里还没有内容','收藏一条分享，或换一个分类。')}</div>${topicSectionHTML(s)}${methodSectionHTML(s)}<details class="collection-about"><summary>本机存储已用 ${storageUsage(s).text} · 查看解析范围</summary><p class="prototype-note">视频接入上限 30 分钟；15 分钟内支持解析器证据和关键帧，15～30 分钟通过阿里云 FC 生成 Omni 音画摘要和分段截图（口播非逐字稿，保存前请核对）；Cloudflare 对超过 15 分钟的视频会提示切换线路。小红书图文只整理正文。需要在「我的 → 数据、备份与 AI → 自动视频整理」配置你自己的云端服务；失败也会保留原始链接。</p></details>`;
 }
 export function bodyHTML(s,accountEntry='') {
   const p=s.profile;
-return `<header class="records-heading body-heading"><h1>身体档案</h1><button class="secondary" data-action="observation">${icon('plus')} 记身体状态</button></header>
-  ${accountEntry}
-  <nav class="body-jumps" aria-label="身体档案分区">
-    <button class="secondary" data-jump="equipment">常用器械</button>
-    <button class="secondary" data-jump="capacity">能力自评</button>
-    <button class="secondary" data-jump="privacy">数据与 AI</button>
-  </nav><div class="profile-grid"><form id="profile-form" class="card profile-form"><h2>我的基本设置</h2><label>怎么称呼你<input name="name" value="${esc(p.name)}" maxlength="30" placeholder="你的称呼（可选）"></label><div class="field-row profile-setup-row">${choiceGroup('experience','训练经历',{beginner:'刚开始',regular:'有规律训练'},p.experience)}<label>默认训练重点<select name="focus">${Object.entries(goals).map(([v,l])=>`<option value="${v}" ${p.focus===v?'selected':''}>${l}</option>`).join('')}</select></label></div><label class="check-pill wide"><input type="checkbox" name="skipWarmup" ${p.skipWarmup?'checked':''}><span>不习惯热身，直接开练（自动安排时跳过热身与放松）</span></label><div class="field-row"><label>年龄段（可选）<select name="ageRange">${[['','暂不填写'],['under18','未满18岁'],['18-39','18–39岁'],['40-64','40–64岁'],['65+','65岁及以上']].map(([v,l])=>`<option value="${v}" ${p.ageRange===v?'selected':''}>${l}</option>`).join('')}</select></label><label>常参与的运动<input name="preferredSports" maxlength="200" value="${esc(p.preferredSports||'')}" placeholder="例如：羽毛球、跑步"></label></div><div class="field-row"><label>平均睡眠（小时，可选）<input name="sleepHours" type="number" min="0" max="24" step="0.5" value="${p.sleepHours??''}"></label><label>日均久坐（小时，可选）<input name="sittingHours" type="number" min="0" max="24" step="0.5" value="${p.sittingHours??''}"></label></div><label>最近想改善什么<textarea name="goalText" placeholder="例如：工作间隙多活动；提高羽毛球步伐协调性" maxlength="2000">${esc(p.goalText)}</textarea></label><fieldset id="equipment"><legend>我可以使用的器械</legend><div class="equipment-checks">${Object.entries(equipmentLabels).map(([v,l])=>`<label class="check-pill"><input type="checkbox" name="equipment" value="${v}" ${p.equipment.includes(v)?'checked':''}><span>${l}</span></label>`).join('')}</div></fieldset><label>需要留意的身体情况<textarea name="bodyNotes" placeholder="可选：既往受伤、近期不适、专业人员给出的限制……" maxlength="4000">${esc(p.bodyNotes)}</textarea></label><p class="helper left">写明疼痛部位时，安排会排除相关拉伸、负重和支撑动作；想强化某部位是训练目标。诊断、医嘱和说不清的限制仍需先确认，程序不会推断病因。</p><div class="profile-save"><button class="primary" type="submit">保存我的设置 ${icon('check')}</button></div></form><aside>${capacityHTML(s)}${privacyHTML(s)}</aside></div>`;
+const latest=[...s.observations].sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))[0];
+  return `<div class="personal-page">
+   <header class="journal-head"><h1>我的</h1><button class="primary" data-action="observation">${icon('plus')} 记身体状态</button></header>
+   ${accountEntry}
+   <section class="mood-line">
+    <div><span>${latest?'最近随记 · '+dateText(latest.createdAt):'身体状态'}</span>
+      <p>${latest?esc(latest.text):'还没有身体随记'}</p></div>
+    <button class="text-button" data-action="memories">个人经历 ${icon('chevron')}</button>
+   </section>
+   <nav class="personal-quick" aria-label="常用入口">
+     <button class="secondary" data-jump="equipment">${icon('strength')} 常用器械</button>
+     <button class="secondary" data-action="self-check">${icon('today')} 能力自评</button>
+   </nav>
+   <div class="personal-settings">
+      <details class="personal-group"><summary><span>${icon('body')}身体档案与训练偏好</span><small>${esc(goals[p.focus]||'')}</small></summary><form id="profile-form" class="card profile-form"><label>怎么称呼你<input name="name" value="${esc(p.name)}" maxlength="30" placeholder="你的称呼（可选）"></label><div class="field-row profile-setup-row">${choiceGroup('experience','训练经历',{beginner:'刚开始',regular:'有规律训练'},p.experience)}<label>默认训练重点<select name="focus">${Object.entries(goals).map(([v,l])=>`<option value="${v}" ${p.focus===v?'selected':''}>${l}</option>`).join('')}</select></label></div><label class="check-pill wide"><input type="checkbox" name="skipWarmup" ${p.skipWarmup?'checked':''}><span>不习惯热身，直接开练（自动安排时跳过热身与放松）</span></label><div class="field-row"><label>年龄段（可选）<select name="ageRange">${[['','暂不填写'],['under18','未满18岁'],['18-39','18–39岁'],['40-64','40–64岁'],['65+','65岁及以上']].map(([v,l])=>`<option value="${v}" ${p.ageRange===v?'selected':''}>${l}</option>`).join('')}</select></label><label>常参与的运动<input name="preferredSports" maxlength="200" value="${esc(p.preferredSports||'')}" placeholder="例如：羽毛球、跑步"></label></div><div class="field-row"><label>平均睡眠（小时，可选）<input name="sleepHours" type="number" min="0" max="24" step="0.5" value="${p.sleepHours??''}"></label><label>日均久坐（小时，可选）<input name="sittingHours" type="number" min="0" max="24" step="0.5" value="${p.sittingHours??''}"></label></div><label>最近想改善什么<textarea name="goalText" placeholder="例如：工作间隙多活动；提高羽毛球步伐协调性" maxlength="2000">${esc(p.goalText)}</textarea></label><fieldset id="equipment"><legend>我可以使用的器械</legend><div class="equipment-checks">${Object.entries(equipmentLabels).map(([v,l])=>`<label class="check-pill"><input type="checkbox" name="equipment" value="${v}" ${p.equipment.includes(v)?'checked':''}><span>${l}</span></label>`).join('')}</div></fieldset><label>需要留意的身体情况<textarea name="bodyNotes" placeholder="可选：既往受伤、近期不适、专业人员给出的限制……" maxlength="4000">${esc(p.bodyNotes)}</textarea></label><p class="helper left">写明疼痛部位时，安排会排除相关拉伸、负重和支撑动作；想强化某部位是训练目标。诊断、医嘱和说不清的限制仍需先确认，程序不会推断病因。</p><div class="profile-save"><button class="primary" type="submit">保存我的设置 ${icon('check')}</button></div></form></details>
+      <details class="personal-group"><summary><span>${icon('today')}个人能力记录</span><small>${s.assessments?.length||0} 条</small></summary>${capacityHTML(s)}</details>
+      <details class="personal-group"><summary><span>${icon('library')}数据、备份与 AI</span></summary>${privacyHTML(s)}</details>
+   </div>
+   <div class="personal-links">
+     <button data-issues>纠错与改进 ${icon('chevron')}</button>
+     <button data-nav="topics">我的专项 ${icon('chevron')}</button>
+     <button data-action="month-review">月度复盘 ${icon('chevron')}</button>
+   </div></div>`;
 }

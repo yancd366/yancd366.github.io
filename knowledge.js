@@ -5,6 +5,7 @@ import { normalizeTopics, entryKind, corpusTopics } from './corpus.js';
 import { normalizeUse, replaceKnowledgeUses, dropKnowledgeUses } from './activity-uses.js';
 import {transcriptQuality} from './source-quality.js';
 import {validateAuthorStatements,validateSourceBrief} from './source-brief.js';
+import {exactPassage,supportsFact,supportsMovements,supportedSummary} from './fact-support.js';
 
 const uid=()=>globalThis.crypto?.randomUUID?.()||`knowledge-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const clip=(value,max)=>String(value||'').trim().slice(0,max);
@@ -145,7 +146,7 @@ export function buildKnowledgeImportInput(state,capture){
   };
 }
 
-const validEvidence=(quote,source)=>{const q=squash(quote),s=squash(source);return Boolean(q)&&s.includes(q);};
+const validEvidence=(quote,source)=>exactPassage(source,quote);
 const forbidden=/诊断|治疗|治愈|根治|矫正|(?:无力|失衡|紧张|薄弱).{0,8}(?:导致|造成)|(?:导致|造成).{0,12}(?:圆肩|骨盆|疼痛|痛)/;
 const activityMatchesEvidence=(activity,quote)=>{
   const evidence=squash(quote);
@@ -168,6 +169,7 @@ export function validateKnowledgeImport(output,capture){
     const piece=claim?.evidenceId?pieces.find(p=>p.id===claim.evidenceId&&validEvidence(evidenceQuote,p.text)):pieces.find(p=>validEvidence(evidenceQuote,p.text));
     if(!text)errors.push(`${at}需要 text`);
     if(!piece)errors.push(`${at} evidenceQuote 必须逐字摘自对应来源文字`);
+    else if(!supportsFact(text,[evidenceQuote])||!supportsMovements(text,[evidenceQuote]))errors.push(`${at}的动作、用量、时间或完成情况缺少对应原文，请保留原话。`);
     if(forbidden.test(text))errors.push(`${at}不能写诊断、治疗或矫正承诺`);
     if(text&&piece&&!forbidden.test(text))drafts.push({text,evidenceQuote,evidenceId:piece.id,evidenceKind:piece.kind,evidenceSource:piece.evidenceSource||'user',...(piece.imageIndex!=null?{imageIndex:piece.imageIndex}:{}),...(piece.startMs!=null?{startMs:piece.startMs,endMs:piece.endMs}:{})});
   });
@@ -181,7 +183,7 @@ export function validateKnowledgeImport(output,capture){
   rawPlanPoints.slice(0,8).forEach((point,n)=>{
     const kind=String(point?.kind||''),text=clip(point?.text,300),quote=clip(point?.evidenceQuote,500);
     const piece=point?.evidenceId?pieces.find(p=>p.id===point.evidenceId&&validEvidence(quote,p.text)):pieces.find(p=>validEvidence(quote,p.text));
-    if(!PLAN_POINT_KINDS[kind]||!text||!piece||forbidden.test(text)){warnings.push(`已略去第 ${n+1} 条无法核对的方案要点。`);return;}
+    if(!PLAN_POINT_KINDS[kind]||!text||!piece||forbidden.test(text)||!supportsFact(text,[quote])){warnings.push(`已略去第 ${n+1} 条无法核对的方案要点。`);return;}
     planPoints.push({kind,text,evidenceId:piece.id,evidenceQuote:quote,evidenceKind:piece.kind,evidenceSource:piece.evidenceSource||'user',...(piece.imageIndex!=null?{imageIndex:piece.imageIndex}:{}),...(piece.startMs!=null?{startMs:piece.startMs,endMs:piece.endMs}:{})});
   });
   let contentType=CONTENT_TYPES[card.contentType]?card.contentType:null;
@@ -201,10 +203,16 @@ export function validateKnowledgeImport(output,capture){
     else {seen.add(activity.id);links.push({activityId:activity.id,...(normalizeUse(link)||{}),evidenceQuote,evidenceId:piece.id,evidenceKind:piece.kind,evidenceSource:piece.evidenceSource||'user',...(piece.imageIndex!=null?{imageIndex:piece.imageIndex}:{}),...(piece.startMs!=null?{startMs:piece.startMs,endMs:piece.endMs}:{})});}
   });
   if(errors.length)return {ok:false,errors};
-  return {ok:true,status:'ok',card:{title:clip(card.title,120),summary:clip(card.summary,700),topics:normalizeTopics(card.topics),claims:drafts,activityLinks:links,contentType,planPoints,...(card.authorStatements!=null?{authorStatements:author.statements}:{}),...(sourceBrief?{sourceBrief}:{})},warnings};
+  const quotes=[...drafts,...planPoints].map(p=>p.evidenceQuote);
+  const summary=clip(card.summary,700);
+  const safeSummary=supportedSummary(summary,quotes);
+  if(!safeSummary)warnings.push('摘要中的用量或完成情况缺少依据，已改用核对过的要点。');
+  return {ok:true,status:'ok',card:{title:clip(card.title,120),summary:safeSummary?summary:clip(drafts.map(p=>p.text).join('。'),700),topics:normalizeTopics(card.topics),claims:drafts,activityLinks:links,contentType,planPoints,...(card.authorStatements!=null?{authorStatements:author.statements}:{}),...(sourceBrief?{sourceBrief}:{})},warnings};
 }
 
 export function deleteKnowledge(state,knowledgeId){
+  const used=state.specialties?.find(t=>t.sources.some(x=>x.knowledgeId===knowledgeId));
+  if(used)throw Error('这条资料仍在「'+used.name+'」中，请先移除专项关联。');
   const knowledge=(state.knowledge||[]).find(k=>k.id===knowledgeId);
   if(!knowledge)throw new Error('找不到这条知识。');
   state.knowledge=state.knowledge.filter(k=>k.id!==knowledgeId);

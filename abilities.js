@@ -41,7 +41,7 @@ export const abilityGroup = a => a.recommendationUse === 'safety_review' ? 'revi
 // 有效的「需专业确认」观察会停掉自动安排，这是额外的限制，不放宽 safety.js 的任何一条。
 export function abilityBlock(list, now = new Date()) {
   const a = activeAssessments(list, now).find(x => x.recommendationUse === 'safety_review');
-  return a ? `你在个人能力里有一条「需专业确认」的记录（${a.observedAt}：${a.note.slice(0, 40)}）。请先咨询医生或康复专业人员；确认可以训练后，在「我的身体」把它归档或改为「仅保存」，再自动安排。` : null;
+  return a ? `你在个人能力里有一条「需专业确认」的记录（${a.observedAt}：${a.note.slice(0, 40)}）。请先咨询医生或康复专业人员；确认可以训练后，在「我的 → 个人能力记录」把它归档或改为「仅保存」，再自动安排。` : null;
 }
 
 // ---------- AI skill: ability-intake ----------

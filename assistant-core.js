@@ -5,6 +5,7 @@ import {cleanCloudValue} from './cloud-backup.js';
 import {movementIntent,activityAllowedByPain} from './safety.js';
 import {actionMaterial,actionTask,actionEditRequest,validateActionEdit,sceneTarget,sceneCandidateMaterials} from './assistant-tasks.js';
 import {assistantCardInput,validateCardReferences} from './assistant-knowledge-card.js';
+import {supportedSummary} from './fact-support.js';
 const clip=(s,n)=>String(s??'').trim().slice(0,n),plain=s=>String(s??'').replace(/\s+/g,'');
 const forbidden=/诊断|治疗|治愈|根治|矫正|康复处方|保证|(?:导致|造成).{0,10}(?:疼痛|疾病|骨盆)/;
 const effectClaim=/改善|缓解|促进|有助于|有益于|血液循环|导致|造成|预防|避免损伤/;
@@ -18,6 +19,7 @@ export function assistantCatalog(state,text){
 }
 export function buildAssistantInput(state,thread,text,defaults={}){
  const question=assistantText(text);
+ thread={...thread,messages:thread.messages.filter(m=>!m.privateLookup)};
  if(thread.context?.kind==='knowledge_card'){
    const history=thread.messages.slice(-8).map(m=>({role:m.role,text:clip(m.text,1200)}));
    return cleanCloudValue({question,history,context:{kind:'knowledge_card'},card:assistantCardInput(state,thread.context.knowledgeId)});
@@ -34,6 +36,9 @@ export function validateAssistantTurn(output,input){
    const text=clip(output?.text,1200);
    if(!['card_guidance','clarify'].includes(output?.intent)||!text||forbidden.test(text))return {ok:false,errors:['当前是卡片对话，请只给整理建议或补问，使用 card_guidance 或 clarify。']};
    const cardReferences=validateCardReferences(output.cardReferences||[],input.card);
+   if(cardReferences&&!supportedSummary(text,cardReferences.map(s=>s.quote))){
+     return {ok:true,intent:'clarify',text:'具体数量或完成情况无法核实，请对照卡片原文。',cardReferences};
+   }
    return cardReferences?{ok:true,intent:output.intent,text,cardReferences}:{ok:false,errors:['cardReferences 必须逐字引用当前卡片的对应依据。']};
  }
  const errors=[],intents=['find_actions','research_action','describe_action','knowledge','handoff','clarify'];if(!output||!intents.includes(output.intent))return {ok:false,errors:['intent无效']};

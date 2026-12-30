@@ -16,7 +16,10 @@ function packRows(s){
   return [
     ...s.knowledge.filter(k=>k.status==='saved').reverse().map(k=>({kind:'knowledge',id:k.id,title:cleanKnowledgeTitle(k.title),detail:k.text||k.url})),
     ...s.personalActivities.filter(a=>a.status==='confirmed').map(a=>({kind:'activity',id:a.id,title:a.name,detail:a.description})),
-    ...s.savedPlans.map(t=>({kind:'template',id:t.id,title:t.name,detail:t.items.length+' 个动作 · '+t.request.minutes+' 分钟'})),
+    ...s.savedPlans.map(t=>{
+      const blocked=t.items.some(i=>!i.activityId&&i.customName);
+      return {kind:'template',id:t.id,title:t.name,blocked,detail:blocked?'含临时动作，仅供本人记录，暂不分享':t.items.length+' 个动作 · '+t.request.minutes+' 分钟'};
+    }),
     ...publicActivities.map(a=>({kind:'public',id:a.id,title:a.name,detail:a.body.join('、')}))
   ];
 }
@@ -93,10 +96,10 @@ export function createPackUI({getState,getMediaScope,showModal,commit,render,toa
     const q=query('#pack-query').value.trim().toLowerCase();
     const matches=rows.filter(r=>r.kind===tab&&[r.title,r.detail].join(' ').toLowerCase().includes(q));
     query('.pack-options').innerHTML=matches.map(r=>`<label class="pack-check">
-      <input type="checkbox" data-pack-row="${r.index}" ${selected.has(r.index)?'checked':''}>
+      <input type="checkbox" data-pack-row="${r.index}" ${r.blocked?'disabled':''} ${selected.has(r.index)?'checked':''}>
       <span><strong>${esc(r.title)}</strong><small>${esc(r.detail)}</small></span></label>`).join('')||'<p class="small muted">暂无可选内容。仅展示已入库的知识和可用动作。</p>';
     for(const b of sheet.querySelectorAll('[data-pack-tab]'))b.setAttribute('aria-pressed',String(b.dataset.packTab===tab));
-    query('[data-pack-all]').textContent='选中本页 '+matches.length+' 项';
+    query('[data-pack-all]').textContent='选中本页 '+matches.filter(r=>!r.blocked).length+' 项';
     tally(query('#pack-builder'),selected.size);
   }
   function builder(start,restore=false,topic=false){
@@ -188,7 +191,7 @@ export function createPackUI({getState,getMediaScope,showModal,commit,render,toa
     if('composeStart' in d){topicName='我的运动专题';builder('knowledge',false,true);return;}
     if(d.packCreate)builder(d.packCreate);
     if(d.packTab){tab=d.packTab;query('#pack-query').value='';refresh();}
-    if('packAll' in d){for(const el of sheet.querySelectorAll('[data-pack-row]'))selected.add(Number(el.dataset.packRow));refresh();}
+    if('packAll' in d){for(const el of sheet.querySelectorAll('[data-pack-row]:enabled'))selected.add(Number(el.dataset.packRow));refresh();}
     if('packRelated' in d){
       const s=getState();
       const include=id=>{const row=rows.find(r=>r.kind==='activity'&&r.id===id);if(row)selected.add(row.index);};

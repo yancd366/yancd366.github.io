@@ -1,9 +1,10 @@
 // Pure record projection/reconciliation. No network or storage side effects.
 import {initialState} from './domain.js';
+import {topicActivityIds} from './specialties.js';
 import {cloudTextState} from './cloud-backup.js';
 import {normalizeStore} from './storage.js';
 import {validateMediaDescriptor} from './cloud-media.js';
-export const SYNC_COLLECTIONS=['sessions','notes','knowledge','captures','creatorProfiles','savedPlans','activityUses','topicCards','personalActivities','activityMedia','observations','assessments','abilityEvidence','sourceFeedback','activityExtractions','movementScenes','sceneDays'];
+export const SYNC_COLLECTIONS=['sessions','experiences','corrections','specialties','reviewBatches','reviewDecisions','notes','knowledge','captures','creatorProfiles','savedPlans','activityUses','topicCards','personalActivities','activityMedia','observations','assessments','abilityEvidence','sourceFeedback','activityExtractions','movementScenes','sceneDays'];
 export const SYNC_SINGLETONS=['profile','settings','dailyPractice','digestedAt'];
 export const SYNC_SETTINGS=['aiOrganizeModel','useCorpus','planningReferences','plannerSectionOrder','freeSort'];
 export const syncIdOK=id=>typeof id==='string'&&/^[-_a-zA-Z0-9:.]{1,180}$/.test(id);
@@ -57,11 +58,21 @@ export function syncDependencies(c){
   if(c.deleted)return [];const d=c.data,keys=[];const add=(kind,id)=>{if(typeof id==='string'&&syncIdOK(id))keys.push(kind+'/'+id);};
   if(['sourceFeedback','captures','activityExtractions'].includes(c.kind))add('knowledge',d?.knowledgeId);
   if(c.kind==='knowledge')add('captures',d?.captureId);
+  if(c.kind==='savedPlans')for(const v of d.versions||[])for(const i of v.items||[])if(i.activityId?.startsWith('my-'))add('personalActivities',i.activityId);
+  if(c.kind==='knowledge')for(const x of d.trialIdeas||[])if(x.activityId?.startsWith('my-'))add('personalActivities',x.activityId);
   if(c.kind==='activityExtractions')add('captures',d?.captureId);
   if(c.kind==='sceneDays')add('movementScenes',d?.sceneId);
+  if(c.kind==='specialties'){
+    for(const x of d.sources)add('knowledge',x.knowledgeId);
+    for(const id of topicActivityIds(d))if(id.startsWith('my-'))add('personalActivities',id);
+  }
+  if(c.kind==='sessions')for(const i of d.items||[]){
+    const id=i?.activityMatch?.activityId;
+    if(typeof id==='string'&&id.startsWith('my-'))add('personalActivities',id);
+  }
   const ids=[d?.activityId,...(d?.activityIds||[]),...(d?.items||[]).map(x=>x.activityId)];for(const id of ids)if(typeof id==='string'&&id.startsWith('my-'))add('personalActivities',id);
   if(c.kind!=='media')for(const id of referencedImageIds(c))add('media',id);
   return [...new Set(keys)];
 }
 function referencedImageIds(c){const d=c.data;return [...(d?.packImageIds||[]),d?.thumbnailId,d?.source?.thumbnailId,...(d?.sourceMedia||[]).map(x=>x.thumbnailId),...(d?.items||[]).map(i=>i.activitySnapshot?.source?.thumbnailId)].filter(x=>typeof x==='string');}
-export function syncRecordTitle(row){return row?.data?.title||row?.data?.name||row?.data?.profile?.name||row?.data?.endedAt||({profile:'个人档案',settings:'偏好设置',digestedAt:'整理日期',dailyPractice:'日常偏好',media:'动作配图'}[row?.kind])||row?.id||'记录';}
+export function syncRecordTitle(row){return row?.data?.title||row?.data?.name||row?.data?.profile?.name||row?.data?.endedAt||({profile:'个人档案',settings:'偏好设置',digestedAt:'整理日期',dailyPractice:'日常偏好',media:'动作配图',corrections:'纠错与改进'}[row?.kind])||row?.id||'记录';}

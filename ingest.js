@@ -54,7 +54,7 @@ export const preferVideoIngest=capture=>supportedAutoCapture(capture)&&!capture?
 
 async function api(path,config,{method='GET',body,fetchImpl=fetch,timeoutMs=18000}={}){
   const base=allowedIngestBase(config?.base);
-  if(!base||!config?.token)throw new Error('请先在「我的身体 → 自动视频整理」配置云端地址和个人访问码。');
+  if(!base||!config?.token)throw new Error('请先在「我的 → 数据、备份与 AI → 自动视频整理」配置云端地址和个人访问码。');
   let response;
   try{response=await fetchImpl(base+path,{method,headers:{Authorization:`Bearer ${config.token}`,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(timeoutMs)});}
   catch{throw new Error('暂时连不上自动整理服务；分享链接已经保存在本机。');}

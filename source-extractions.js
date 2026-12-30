@@ -14,9 +14,9 @@ export function sourceExtractionSnapshot(c,d){
   if(!image&&!live)return null;
   return JSON.stringify({...base,type:'image_post',index:n,image:image?{text:image.text,observation:image.observation,visibleText:image.visibleText,thumbnail:imageRef(image.thumbnail)}:null,live:live?{text:live.text,status:live.status,reason:live.reason,durationMs:live.durationMs,thumbnail:imageRef(live.coverThumbnail)}:null});
  }
- const a=c.actionSegments?.find(x=>x.id===d.id),o=c.videoEvidence?.find(x=>x.id===d.id);
+ const a=c.actionSegments?.find(x=>x.id===d.id)||c.focusSegments?.find(x=>x.id===d.id),o=c.videoEvidence?.find(x=>x.id===d.id);
  const item=d.omni?o:a;if(!item)return null;
- return JSON.stringify({...base,type:d.omni?'omni':'action',id:item.id,startMs:item.startMs,endMs:item.endMs,text:item.text,description:item.description,instruction:item.instruction,evidence:item.evidence?.map(e=>({kind:e.kind,quote:e.quote,startMs:e.startMs,endMs:e.endMs})),thumbnail:imageRef(item.thumbnail),frameAtMs:item.frameAtMs,frameStatus:item.frameStatus});
+ return JSON.stringify({...base,...(a?.local?{attempt:null,contentId:null}:{}),type:d.omni?'omni':'action',id:item.id,startMs:item.startMs,endMs:item.endMs,text:item.text,description:item.description,instruction:item.instruction,evidence:item.evidence?.map(e=>({kind:e.kind,quote:e.quote,startMs:e.startMs,endMs:e.endMs})),thumbnail:imageRef(item.thumbnail),frameAtMs:item.frameAtMs,frameStatus:item.frameStatus});
 }
 export function recordSourceExtraction(s,c,d,ids,thumbnailId=null,now=new Date()){
  const snapshot=sourceExtractionSnapshot(c,d);if(!snapshot)return null;

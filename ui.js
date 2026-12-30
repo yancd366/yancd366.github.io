@@ -1,5 +1,7 @@
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const paths = {
+  crag:'M2 19 10 5l4 7 2-4 6 11H2ZM7 11l3 2 2-2m2 1 2 4',
+  spark:'M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8Zm9-2v6m-3-3h6m-3 11v5m-2.5-2.5h5',
   globe:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2c5 5 5 15 0 20-5-5-5-15 0-20', send:'M12 19V5m-6 6 6-6 6 6', stop:'M6 6h12v12H6z',
   today:'M3 12h4l3-8 4 16 3-8h4', records:'M8 3H5v18h14V3h-3M9 3h6v4H9zM8 12h8M8 16h5',
   library:'M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v6H4zM14 15h6v6h-6z', knowledge:'M12 5C8 2 4 3 2 4v15c4-2 7-1 10 1 3-2 6-3 10-1V4c-2-1-6-2-10 1v15',

@@ -9,7 +9,7 @@ export const SCHEMA_VERSION = 1;
 export const STORE_KEY = 'xundong.v1';
 export const uid = () => globalThis.crypto?.randomUUID?.() || `id-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 export function initialState() {
-  return { schemaVersion: SCHEMA_VERSION, profile: { name: '', focus: 'balanced', equipment: [], experience: 'beginner', goalText: '', bodyNotes: '', ageRange:'', sleepHours:null, sittingHours:null, preferredSports:'', skipWarmup: false, updatedAt: null }, assessments:[], abilityEvidence:[], settings:{aiConsent:null, aiDirect:null, ingest:null, aiOrganizeModel:null, useCorpus:true, planningReferences:{mode:'auto',selectedIds:[]}}, notes: structuredClone(seedNotes), knowledge: structuredClone(seedKnowledge), captures:[], creatorProfiles:[], savedPlans:[], activityUses:[], topicCards:[], digestedAt:null, personalActivities:[],activityMedia:[], sessions: [], observations: [], draft: null };
+  return { schemaVersion: SCHEMA_VERSION, profile: { name: '', focus: 'balanced', equipment: [], experience: 'beginner', goalText: '', bodyNotes: '', ageRange:'', sleepHours:null, sittingHours:null, preferredSports:'', skipWarmup: false, updatedAt: null }, assessments:[], abilityEvidence:[], settings:{aiConsent:null, aiDirect:null, ingest:null, aiOrganizeModel:null, useCorpus:true, planningReferences:{mode:'auto',selectedIds:[]}}, notes: structuredClone(seedNotes), knowledge: structuredClone(seedKnowledge), captures:[], creatorProfiles:[], savedPlans:[], activityUses:[], topicCards:[], digestedAt:null, personalActivities:[],activityMedia:[], sessions: [], experiences: [], corrections: [], specialties: [], reviewBatches: [], reviewDecisions: [], observations: [], draft: null };
 }
 export function eligible(activity, request, profile) {
   return !safetyBlock(profile,request)&&activityAllowedByPain(activity,profile,request)&&activity.selectable !== false && activity.places.includes(request.place)
@@ -168,6 +168,7 @@ export function checkPlanStart(plan, profile) {
 export function applyReplacement(plan,itemId,activity){
   if(plan.sceneId)throw Error('场景清单已确认，不能在训练预览中替换来源项目。');
   const i=plan.items.find(x=>x.id===itemId);if(!i||i.status!=='pending')throw new Error('只能替换尚未开始的动作。');
+  delete i.planDecision;
   const diff=i.plannedMinutes-activity.minutes;
   Object.assign(i,{activityId:activity.id,activitySnapshot:structuredClone(activity),plannedMinutes:activity.minutes,prescription:null,reason:'已更换动作，请重新选择适合的阻力；原动作的负荷不沿用。',actualSetDetails:null,actualSets:null,actualReps:null,actualLoadKg:null,feedback:''});
   plan.plannedMinutes-=diff;plan.unallocatedMinutes+=diff;

@@ -1,4 +1,6 @@
 // Shared recording rules. Numeric limits protect data integrity, not medical clearance.
+import {recordedActivityId} from './training-identity.js';
+import {equipmentLabels} from './catalog.js';
 export const LOAD_BASES = { total:'总重量（含杠）', per_hand:'每只哑铃', machine:'器械标示', assistance:'辅助重量', unknown:'未注明口径' };
 export const FEELINGS = { easy:'轻松', right:'合适', hard:'吃力', discomfort:'不舒服' };
 export const SET_GROUP_KINDS = { superset:'超级组', ascending:'递增组', descending:'递减组' };
@@ -12,6 +14,7 @@ export function validateSets(sets) {
     }
     if (x.reps==null && x.loadKg==null && x.seconds==null && !x.feeling) throw new Error('空白组不用保存。');
     if (x.loadBasis!=null && !Object.hasOwn(LOAD_BASES,x.loadBasis)) throw new Error('请注明重量口径。');
+    if(x.recordedEquipment!=null&&(typeof x.recordedEquipment!=='string'||x.recordedEquipment!=='none'&&!Object.hasOwn(equipmentLabels,x.recordedEquipment)))throw Error('本组器械无效。');
     if (x.feeling!=null && x.feeling!=='' && !Object.hasOwn(FEELINGS,x.feeling)) throw new Error('感受选项无效。');
     if (x.side!=null && !['unilateral','bilateral'].includes(x.side)) throw new Error('动作侧别无效。');
     if (x.phase!=null && !['warmup','main','cooldown'].includes(x.phase)) throw new Error('组次用途无效。');
@@ -24,7 +27,8 @@ export function validateSets(sets) {
 export function setSummary(sets) {
   validateSets(sets);
   const same = v => v.length && v.every(x=>x!=null&&x===v[0])?v[0]:null;
-  return {actualSets:sets.length||null,actualReps:same(sets.map(x=>x.reps)),actualLoadKg:same(sets.map(x=>x.loadKg)),actualSetDetails:sets.length?sets:null};
+  const basis=same(sets.map(x=>x.loadBasis||'unknown'));
+  return {actualSets:sets.length||null,actualReps:same(sets.map(x=>x.reps)),actualLoadKg:basis?same(sets.map(x=>x.loadKg)):null,actualSetDetails:sets.length?sets:null};
 }
 export function changeRecordedSet(item,index,updates=null){
   const sets=[...(item.actualSetDetails||[])];
@@ -47,9 +51,12 @@ export function recordedSetGroups(sets=[]){
 export function seriesInputFromSets(sets=[]){
   const rows=sets.map(set=>({loadKg:String(set.loadKg??''),quantity:String(set.seconds??set.reps??''),unit:set.seconds!=null?'seconds':'reps'}));
   while(rows.length<2)rows.push({loadKg:'',quantity:'',unit:rows[0]?.unit||'reps'});
-  return {rows,loadBasis:sets[0]?.loadBasis||'unknown',side:sets[0]?.side||'',feeling:''};
+  return {rows,loadBasis:sets[0]?.loadBasis||'unknown',side:sets[0]?.side||'',feeling:'',
+    ...(sets[0]?.phase?{phase:sets[0].phase}:{})};
 }
 export function validateSeriesInput(input){
+  if(input?.phase!=null&&!['','warmup','main','cooldown'].includes(input.phase))throw Error('组次用途无效。');
+  if(input?.needsBasis!=null&&typeof input.needsBasis!=='boolean')throw Error('重量口径状态无效。');
   if(!input||!Array.isArray(input.rows)||input.rows.length<2||input.rows.length>30)throw Error('整组需要 2～30 段。');
   if(!Object.hasOwn(LOAD_BASES,input.loadBasis)||!['','bilateral','unilateral'].includes(input.side)||input.feeling!==''&&!Object.hasOwn(FEELINGS,input.feeling))throw Error('整组公共参数无效。');
   for(const row of input.rows)if(!row||!['reps','seconds'].includes(row.unit)||typeof row.loadKg!=='string'||typeof row.quantity!=='string'||row.loadKg.length>50||row.quantity.length>50)throw Error('分段输入格式无效。');
@@ -57,9 +64,11 @@ export function validateSeriesInput(input){
 }
 export function buildSeriesSets(input){
   validateSeriesInput(input);
+  if(input.needsBasis)throw Error('请选择重量口径，也可以选“不清楚”。');
   const sets=input.rows.map((row,index)=>{
     if(!row.loadKg.trim()||!row.quantity.trim())throw Error(`请填写第 ${index+1} 段的重量和数量，或删去多余行。`);
-    return {loadKg:Number(row.loadKg),reps:row.unit==='reps'?Number(row.quantity):null,seconds:row.unit==='seconds'?Number(row.quantity):null,loadBasis:input.loadBasis,side:input.side||undefined,feeling:input.feeling};
+    return {loadKg:Number(row.loadKg),reps:row.unit==='reps'?Number(row.quantity):null,seconds:row.unit==='seconds'?Number(row.quantity):null,loadBasis:input.loadBasis,side:input.side||undefined,feeling:input.feeling,
+      ...(Object.hasOwn(input,'phase')?{phase:input.phase||undefined}:{})};
   });
   return validateSets(sets);
 }
@@ -111,7 +120,7 @@ export const timeTarget = item => {
 // The last recorded set for this exact exercise, used only to pre-fill inputs (never to auto-increase load).
 export function lastLoad(activity,state,now=new Date()) {
   const latest=[...state.sessions].filter(s=>new Date(s.endedAt)<=now).sort((a,b)=>new Date(b.endedAt)-new Date(a.endedAt))
-    .flatMap(s=>s.items.filter(i=>i.status==='completed'&&i.activityId===activity.id)).find(i=>i.actualSetDetails?.some(x=>x.loadKg!=null)||i.actualLoadKg!=null);
+    .flatMap(s=>s.items.filter(i=>i.status==='completed'&&recordedActivityId(i)===activity.id)).find(i=>i.actualSetDetails?.some(x=>x.loadKg!=null)||i.actualLoadKg!=null);
   if(!latest)return null;
   const rows=latest.actualSetDetails||[{loadKg:latest.actualLoadKg,reps:latest.actualReps}];
   const last=rows.filter(x=>x.loadKg!=null).at(-1);
@@ -119,7 +128,7 @@ export function lastLoad(activity,state,now=new Date()) {
 }
 export function weightReference(activity,state,now=new Date()) {
   const latest=[...state.sessions].filter(s=>new Date(s.endedAt)<=now).sort((a,b)=>new Date(b.endedAt)-new Date(a.endedAt))
-    .flatMap(s=>s.items.filter(i=>i.status==='completed'&&i.activityId===activity.id).map(i=>({s,i}))).find(({i})=>i.actualSetDetails?.some(x=>x.loadKg!=null)||i.actualLoadKg!=null);
+    .flatMap(s=>s.items.filter(i=>i.status==='completed'&&recordedActivityId(i)===activity.id).map(i=>({s,i}))).find(({i})=>i.actualSetDetails?.some(x=>x.loadKg!=null)||i.actualLoadKg!=null);
   if(latest){
     const {s,i}=latest,rows=i.actualSetDetails||[{loadKg:i.actualLoadKg,reps:i.actualReps}];
     const last=rows.filter(x=>x.loadKg!=null).at(-1);

@@ -56,6 +56,10 @@ export function sourceOutline(c,k={}){
  }else{
   for(const p of byTime.slice(0,60))include('time:'+p.id,stamp(p.startMs),p.text,[p]);
  }
+ for(const p of c.focusSegments||[]){
+   const samples=p.evidence.map((e,n)=>({id:p.id+'-'+n,kind:e.kind,text:e.quote,startMs:e.startMs,endMs:e.endMs,evidenceSource:e.evidenceSource}));
+   include('focus:'+p.id,'本人选段 '+(p.startMs/1000)+'–'+(p.endMs/1000)+' 秒',p.name,samples);
+ }
  if(!rows.length)return null;
  const brief=c.sourceBrief||c.cardDraft?.sourceBrief||k.sourceBrief;
  const label=gallery?'图文位置':omni.length?'音画章节':parts.length?'候选片段':'时间索引';

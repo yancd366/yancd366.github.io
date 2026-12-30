@@ -1,3 +1,4 @@
+import {temporaryKey,recordedActivityId} from './training-identity.js';
 import {modelVideos,validateVideoPicks} from './video-options.js';
 import {TRAINING_GOALS,goalsInText,relatedActionGoals} from './training-features.js';
 // Pure helpers for AI-assisted features. The model proposes; these functions decide what it sees
@@ -39,8 +40,8 @@ export function historySummary(state, now = new Date(), days = 28) {
   const recent = all.filter(s => new Date(s.endedAt) >= since);
   const stats = new Map(), bySystem = {}, byCategory = {};
   for (const s of recent) for (const i of s.items) {
-    const key = i.activityId || `custom:${i.customName}`;
-    const row = stats.get(key) || { activityId: i.activityId || null, name: itemName(i), completed: 0, skipped: 0, lastDone: null, last: null };
+    const key = recordedActivityId(i) || temporaryKey(i,s.id) || `custom:${i.customName}`;
+    const row = stats.get(key) || { activityId: recordedActivityId(i), name: itemName(i), completed: 0, skipped: 0, lastDone: null, last: null };
     if (i.status === 'completed') {
       row.completed++; row.lastDone = localDate(s.endedAt);
       row.last = { sets: i.actualSets, reps: i.actualReps, loadKg: i.actualLoadKg, setDetails: i.actualSetDetails || null, minutes: i.actualMinutes };
@@ -67,7 +68,7 @@ export function historySummary(state, now = new Date(), days = 28) {
     recentSessions: recent.slice(-8).map(s => ({
       date: localDate(s.endedAt), minutes: s.actualMinutes, effort: s.effort, feedback: clip(s.feedback),
       source: s.source,
-      items: s.items.map(i => ({ activityId: i.activityId || null, name: itemName(i), status: i.status, sets: i.actualSets, reps: i.actualReps, loadKg: i.actualLoadKg, feedback: clip(i.feedback, 120) }))
+      items: s.items.map(i => ({ activityId: recordedActivityId(i), name: itemName(i), status: i.status, sets: i.actualSets, reps: i.actualReps, loadKg: i.actualLoadKg, feedback: clip(i.feedback, 120) }))
     })),
     bodyObservations: state.observations.filter(o => new Date(o.createdAt) >= since && new Date(o.createdAt) <= now).slice(-5).map(o => ({ date: localDate(o.createdAt), text: clip(o.text) }))
   };
@@ -315,9 +316,9 @@ export function logToRecords(drafts,rawText,now=new Date()){
       if(!optional(i.durationMinutes,v=>isNum(v,0.5,1440))||!optional(i.distanceKm,v=>isNum(v,0,500)))throw new Error('单项时长或距离超出范围。');
     }
   }
-  const sessions=drafts.map(d=>({id:uid(),planSnapshot:null,source:'log_confirmed',rawText:String(rawText||''),startedAt:null,
+  const sessions=drafts.map(d=>({id:uid(),planSnapshot:null,source:'log_confirmed',rawText:String(rawText||''),recordedAt:now.toISOString(),startedAt:null,
     endedAt:d.date===today?now.toISOString():new Date(d.date+'T12:00:00').toISOString(),actualMinutes:d.durationMinutes??null,effort:d.effort??null,feedback:d.feedback||'',
-    items:d.items.map(i=>({id:uid(),activityId:i.activityId||null,customName:i.activityId?null:i.name,activitySnapshot:i.activityId?structuredClone(byId.get(i.activityId)):null,plannedMinutes:null,status:'completed',actualMinutes:i.durationMinutes??null,...setSummary(i.sets),actualDistanceKm:i.distanceKm??null,feedback:i.note||'',sourceText:i.sourceText||'',verification:{confirmed:Boolean(i.confirmed),warnings:i.warnings||[]}}))
+    items:d.items.map(i=>({id:uid(),activityId:i.activityId||null,...(!i.activityId?{temporaryActivityId:'temp-'+uid()}:{}),customName:i.activityId?null:i.name,activitySnapshot:i.activityId?structuredClone(byId.get(i.activityId)):null,plannedMinutes:null,status:'completed',actualMinutes:i.durationMinutes??null,...setSummary(i.sets),actualDistanceKm:i.distanceKm??null,feedback:i.note||'',sourceText:i.sourceText||'',verification:{confirmed:Boolean(i.confirmed),warnings:i.warnings||[]}}))
   }));
   return {sessions,observations:drafts.flatMap((d,n)=>d.bodyNotes?[{id:uid(),text:d.bodyNotes,source:'self_report',createdAt:sessions[n].endedAt}]:[])};
 }

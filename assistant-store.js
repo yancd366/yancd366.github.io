@@ -1,7 +1,25 @@
 // Separate, account-scoped local conversations; never included in business backups.
 import {cleanCloudValue} from './cloud-backup.js';
 let database;
-async function db(){if(!database)database=new Promise((resolve,reject)=>{const r=indexedDB.open('xundong-assistant-v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('threads',{keyPath:'scope'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>{database=null;reject(Error('会话暂时无法保存在本机。'));};});return database;}
+async function db(){
+ if(database)return database;
+ // A synchronous open error must not leave a rejected promise cached for every retry.
+ const opening=new Promise((resolve,reject)=>{
+  const r=indexedDB.open('xundong-assistant-v1',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('threads',{keyPath:'scope'});
+  r.onsuccess=()=>{
+   const d=r.result;
+   const forget=()=>{if(database===opening)database=null;};
+   d.onversionchange=()=>{forget();d.close();};
+   d.onclose=forget;
+   resolve(d);
+  };
+  r.onerror=()=>reject(r.error);
+ });
+ database=opening;
+ try{return await opening;}
+ catch{if(database===opening)database=null;throw Error('暂时无法打开本机对话存储。请稍后重试。');}
+}
 export const assistantStore={
  async load(scope){const d=await db();return new Promise((resolve,reject)=>{const r=d.transaction('threads').objectStore('threads').get(scope);r.onsuccess=()=>resolve(r.result?.thread||null);r.onerror=()=>reject(Error('会话读取失败。'));});},
  async save(scope,thread){cleanCloudValue(thread);if(JSON.stringify(thread).length>1_500_000)throw Error('当前对话较长，请开始新对话。');const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('threads','readwrite'),os=tx.objectStore('threads'),r=os.get(scope);let saved,reason;

@@ -1,0 +1,283 @@
+#sheet .ver-diff{margin:4px 0 10px;padding-left:18px;font-size:14px;line-height:1.75;color:var(--text);overflow-wrap:anywhere}
+#sheet .ver-qty{display:block;color:var(--muted);margin-top:4px}
+#sheet .ver-count{margin-top:14px;padding:8px 0;font-size:13px;color:var(--accent)}
+#sheet :is(#template-form,#version-form) li{overflow-wrap:anywhere}
+#app.rock-training .saved-plan-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#app.rock-training .saved-plan-actions button{min-height:44px}
+#app.rock-training .saved-plan-main{overflow-wrap:anywhere;min-width:0}
+#app .scene-routine{display:grid;grid-template-columns:minmax(0,1fr) auto;line-height:1.4;text-align:left;min-height:48px;white-space:normal}
+#app .scene-routine span{font-weight:550;color:var(--text);overflow-wrap:anywhere}
+#app .scene-routine small{grid-row:2;grid-column:1;font-size:12px;color:var(--muted)}
+#app .scene-routine .icon{grid-column:2;grid-row:1/-1;color:var(--accent)}
+#app .routine-plan{margin:8px 0;min-height:44px;white-space:normal;width:100%}
+#routine-form .routine-choices{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px auto 8px}
+#routine-form .routine-choices button{min-height:44px;font-size:13px;padding:7px 10px;background:var(--field);color:var(--text);white-space:normal}
+#sheet #routine-form .routine-choices [aria-pressed=true]{background:var(--accent-light);color:var(--accent);border-color:#84966a}
+@media(max-height:650px){
+  #sheet #routine-form .review-check{padding-block:4px;min-height:44px}
+  #sheet #routine-form .review-check small{margin-top:0;line-height:1.35}
+}
+#sheet #routine-form .review-check span{overflow-wrap:anywhere}
+#sheet #routine-form .review-check small{line-height:1.55;margin-top:3px}
+#sheet #routine-form .review-check small:empty{display:none}
+#sheet #routine-form .review-check:has(:disabled){opacity:.65}
+#sheet #routine-form .sheet-actions button{font-size:14px}
+#sheet .issue-tools{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(144px,100%),1fr))}
+#sheet .issue-tools label,#sheet .issue-tools select{min-width:0}
+#sheet .issue-line{display:grid;width:100%;gap:8px;padding:13px 0;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere;white-space:normal;min-height:54px;background:none}
+#sheet .issue-line small{font-size:12px;color:var(--muted)}
+#sheet .issue-line strong{font-size:15px;color:var(--text);line-height:1.5}
+#app .assistant-page .response-issue{color:var(--muted);font-size:12px;min-height:44px;padding:6px 0}
+#sheet .issues-sheet textarea{resize:vertical}
+#sheet .issues-sheet textarea{min-height:75px}
+/* Shared dark surfaces for the remaining activity log, settings and dialogs. */
+:root{color-scheme:dark;--bg:#151819;--paper:#1e2223;--surface:#202526;--field:#272d2c;--edge:#424b48;--text:#f4f6ef;--muted:#b4bdb9;--line:#39403e;--accent:#d3f784;--accent-ink:#192114;--accent-light:#303b28;--dark:#232829;background:var(--bg);color:var(--text)}
+body{background:var(--bg);color:var(--text)}
+/* In a full-screen web app the viewport extends behind the system bars. */
+:root{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);
+  --safe-left:env(safe-area-inset-left,0px);--safe-right:env(safe-area-inset-right,0px);
+  scroll-padding-top:var(--safe-top);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body::before{content:"";position:fixed;inset:0 0 auto;height:var(--safe-top);z-index:90;background:var(--bg);pointer-events:none}
+#app:not(.assistant-mode)>main{padding-top:var(--safe-top);padding-inline:var(--safe-left) var(--safe-right)}
+body.account-page{padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)}
+#app .sidebar{top:var(--safe-top);bottom:var(--safe-bottom)}
+#app .studio-toolbar,#app .plan-launch{top:var(--safe-top)}
+#sheet.form-sheet[open]{max-height:min(92dvh,calc(var(--sheet-height,100dvh) - var(--safe-top)))}
+@media(max-width:700px){
+  #sheet.form-sheet[open]{max-height:min(94dvh,calc(var(--sheet-height,100dvh) - var(--safe-top)))}
+  #app .training-studio .topic-run[data-compact] .slot-row{min-height:45px}
+}
+@media(min-width:701px){
+  #app .studio-dock{bottom:var(--safe-bottom)}
+  #app:not(.assistant-mode)>main{padding-bottom:var(--safe-bottom)}
+}
+body:has(#app.assistant-mode){overflow:hidden}
+#app.assistant-mode{position:fixed;inset:auto var(--safe-right) auto var(--safe-left);
+  top:var(--assistant-top,0px);padding-top:var(--safe-top)}
+#app.assistant-mode .sidebar{position:absolute;overflow-y:auto}
+#app[data-compact-chat] .assistant-messages:has(.ask-shortcuts){padding-block:4px}
+#app[data-compact-chat] .ask-welcome:has(.ask-shortcuts){padding-block:0}
+#app[data-compact-chat] .ask-welcome:has(.ask-shortcuts) :is(.ask-logo,h2){display:none}
+#app[data-compact-chat] .ask-shortcuts{margin-block:0}
+#app[data-compact-chat] .ask-shortcuts button{min-height:44px;padding-block:6px}
+#sheet :is(.review-range,.issue-tools)>label{grid-template-columns:minmax(0,1fr)}
+#sheet .sheet-fields input:is([type=month],[type=date],[type=datetime-local]){
+  -webkit-appearance:none;appearance:none;width:100%;min-width:0;box-sizing:border-box;min-height:46px;padding-inline:8px;
+}
+#sheet input::-webkit-date-and-time-value{min-width:0;max-width:100%;text-align:left}
+@media(max-height:390px){
+  #sheet.form-sheet[open]{max-height:calc(var(--sheet-height,100dvh) - var(--safe-top))}
+}
+#app[data-page=records] .topbar,#app[data-page=body] .topbar{display:none}
+#app:is([data-page=records],[data-page=body]) .content{padding-top:18px}
+#app :is(.journal-page,.personal-page){max-width:760px;margin:auto}
+#app .journal-head{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-bottom:14px}
+#app .journal-head h1{flex:1;font-size:26px;font-weight:650;letter-spacing:-.03em;line-height:1.4}
+#app .journal-head button{font-size:14px;white-space:nowrap;min-height:44px}
+#app .journal-head .primary{border-radius:15px;padding:8px 13px}
+#app .journal-head .text-button{color:var(--muted)}
+#app .journal-page .records-actions{display:block}
+#app .journal-nav{display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line)}
+#app .journal-nav button{font-size:15px;line-height:1.45;padding:9px 4px;min-width:44px;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;border-radius:0}
+#app .journal-nav button[aria-current]{color:var(--text);font-weight:600;border-color:var(--accent)}
+#app .journal-page .journal-tools,#app .journal-secondary,#app .personal-links{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#app .journal-page .journal-tools{margin:14px 0 6px}
+#app .journal-tools h2,#app .journal-page .section-heading h2{font-size:16px;font-weight:600;line-height:1.4}
+#app .journal-page .journal-tools [data-action=month-review]{min-height:44px;color:var(--accent);background:none;padding:8px 0;font-size:14px}
+#app .journal-page .timeline{gap:0}
+#app .journal-page .session-card.card{padding:15px 0;border:0;border-radius:0;border-bottom:1px solid var(--line);background:transparent;gap:12px}
+#app .journal-page .session-date{min-width:48px;padding:0 8px 0 0;border-color:var(--line);color:var(--text);background:none}
+#app .journal-page .session-date strong{font-size:18px;font-variant-numeric:tabular-nums}
+#app .journal-page .session-date span,#app .journal-page .session-info>span{color:var(--muted);font-size:12px}
+#app .journal-page .session-info{min-width:0;overflow-wrap:anywhere}
+#app .journal-page .session-info h3{color:var(--text);font-size:16px;font-weight:550}
+#app .journal-page .session-info p{line-height:1.5;color:var(--muted);margin:5px 0}
+#app .journal-page .session-info :is(p,.session-quote){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#app .journal-page .session-quote{background:none;padding:5px 0;color:var(--accent);font-size:13px}
+#app .journal-secondary{margin:10px 0}
+#app .journal-secondary :is(summary,button){font-size:13px;min-height:44px}
+#app .journal-page .observation{padding:14px;border-radius:13px;border:0}
+#app .journal-page .section{margin-top:16px}
+#app .journal-page .observation p{color:var(--text)}
+#app .journal-page .empty,#app .journal-page .empty h2{color:var(--text)}
+#app .personal-page .account-entry{margin:20px 0 14px;background:var(--paper);padding:15px 17px;border-radius:14px;border-color:var(--line)}
+#app .account-entry p,#app .account-entry small{color:var(--muted)}
+#app .account-entry button{color:var(--accent);background:none;border:0;min-height:44px}
+#app .personal-page .mood-line{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:12px 0 20px}
+#app .mood-line span{font-size:13px;color:var(--muted)}
+#app .mood-line p{color:var(--text);font-size:16px;margin:6px 0 0;line-height:1.6;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow-wrap:anywhere;overflow:hidden}
+#app .mood-line button,#app .personal-links button{display:flex;align-items:center;gap:6px;flex:none;font-size:14px;min-height:44px;color:var(--accent);background:none}
+#app .personal-links{margin-top:16px}
+#app .personal-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:20px}
+#app .personal-quick button{font-size:14px;min-height:48px;border:0}
+#app .personal-settings{border-top:1px solid var(--line)}
+#app .personal-group{border-bottom:1px solid var(--line)}
+#app .personal-group>summary{display:flex;align-items:center;gap:6px;justify-content:space-between;min-height:60px;cursor:pointer;list-style:none;padding:8px 0;color:var(--text);font-size:15px;font-weight:550}
+#app .personal-group>summary::-webkit-details-marker{display:none}
+#app .personal-group>summary::after{content:'›';margin-left:8px;font-size:23px;font-weight:400;line-height:1;color:var(--muted)}
+#app .personal-group[open]>summary::after{transform:rotate(90deg)}
+#app .personal-group>summary span{flex:1;display:flex;align-items:center;gap:10px}
+#app .personal-group>summary svg{color:var(--accent)}
+#app .personal-group>summary small{color:var(--muted);font-size:12px;font-weight:400}
+#app .personal-group .card{padding:16px 14px;margin:0 0 16px;border-radius:14px}
+#app .personal-group .card h2{font-size:17px}
+#app .personal-group :is(.card,.check-pill,.ability-group,.ability-card,.profile-save){border-color:var(--line)}
+#app .personal-group :is(.profile-save,.check-pill,.ability-card,.ability-group,.self-check,.privacy){background:var(--paper);color:var(--text);box-shadow:none}
+#app .personal-group .check-pill span{color:var(--text)}
+#app .personal-group .check-pill:has(input:checked){background:var(--accent-light);border-color:#84966a;color:var(--accent)}
+#app .personal-group .card label,#app .personal-group .card legend,#app .personal-group .card p{color:var(--muted)}
+#app .personal-group :is(.profile-save,.dialog-actions) button{min-height:45px;font-size:14px}
+#app .personal-page #equipment{scroll-margin-top:18px}
+#app.rock-training.assistant-mode{min-height:0;--surface:var(--paper)}
+#app .assistant-page,#app .assistant-messages,#app .assistant-heading{background:var(--bg);color:var(--text);border-color:var(--line)}
+#app .assistant-page :is(.assistant-icon-button,.assistant-back-icon,.assistant-welcome p,.assistant-previous,.assistant-progress){color:var(--muted);background:transparent}
+#app .assistant-page :is(.assistant-message,.assistant-message>p,.assistant-heading h1,.assistant-candidates,.assistant-welcome h2){color:var(--text)}
+#app .assistant-page :is(.assistant-message.user,.assistant-user-text,.assistant-message.user>p){background:#29332a;color:var(--text)}
+#app .assistant-page :is(.assistant-draft,.assistant-candidates,.assistant-scene-draft,.assistant-plan-preview,.assistant-scene-saved,.assistant-search-results,.assistant-source-card,.assistant-source-row,.assistant-action,.assistant-card-context,.local-match){background:var(--paper);color:var(--text);border-color:var(--line)}
+#app .assistant-page :is(.assistant-plan-preview summary,.assistant-citations summary,.assistant-draft h3,.assistant-source-card button){color:var(--accent)}
+#app .assistant-page :is(.assistant-plan-preview p,.assistant-citations blockquote,.assistant-draft p,.assistant-card-context p,.assistant-progress){color:var(--muted)}
+#app .assistant-page #assistant-form{background:var(--field);border-color:var(--edge);box-shadow:none}
+#app .assistant-page #assistant-input{background:transparent;color:var(--text)}
+#app .assistant-page :is(.assistant-web,.assistant-web span,.assistant-composer-actions label){color:var(--muted);background:none}
+#app .assistant-page .assistant-send{background:var(--accent);color:var(--accent-ink)}
+#app .assistant-page .assistant-send:disabled{background:#39403e;color:#bfc9c2}
+
+/* The profile and cloud portal can be opened separately from the app shell. */
+:where(#account-root,#sheet){background:var(--bg);color:var(--text);color-scheme:dark}
+#sheet{--bg:#191d1e;--paper:#1d2222;border:1px solid var(--line);border-radius:18px}
+#sheet :is(.dialog-header,.dialog-body,.sheet-fields,.sheet-actions,.dialog-actions,form){background:var(--paper);border-color:var(--line)}
+#sheet :is(button.icon-button,.icon-button,#self-check-prev){color:var(--text);background:var(--field)}
+:is(#account-root,#sheet) :is(h1,h2,h3,h4,h5,strong,.step-title,.detail-title,.summary-value){color:var(--text)}
+:is(#account-root,#sheet) :is(p,label,legend,small,summary,.helper,.muted,.account-note,.account-footnote,.account-sync-note,.sync-status,.small,.section-heading span){color:var(--muted)}
+:is(#account-root,#sheet) :is(a,.text-button,.overline,.orange,.notice a,.link-btn){color:var(--accent);background:none;white-space:normal;overflow-wrap:anywhere}
+:is(#account-root,#sheet) :is(button,.checkbox-line,.check-pill){touch-action:manipulation}
+:is(#account-root,#sheet) :is(input:not([type=range],[type=checkbox],[type=radio]),textarea,select){
+  min-width:0;max-width:100%;background:var(--field);color:var(--text);border-color:var(--edge);font-size:16px;caret-color:var(--accent);box-shadow:none}
+:is(#account-root,#sheet) :is(input,textarea,select):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+:is(#account-root,#sheet) ::placeholder{color:#a5b0ab}
+:is(#account-root,#sheet) :is(input[type=checkbox],input[type=radio],input[type=range]){accent-color:var(--accent)}
+:is(#account-root,#sheet) :is(.primary,button.primary,.sheet-actions .primary,.dialog-actions .primary){
+  background:var(--accent);color:var(--accent-ink);min-height:44px;border-color:var(--accent);box-shadow:none}
+:is(#account-root,#sheet) :is(.primary span,.primary strong,.primary small){color:inherit}
+:is(#account-root,#sheet) :is(.secondary,.check-pill,.inline-choice-item>span,.pill,.set-feeling-tile,.detail-toolbar nav button,.assistant-history-row,.checkbox-line){
+  background:var(--field);border-color:var(--edge);color:var(--text);min-height:44px;box-shadow:none}
+:is(#account-root,#sheet) :is(.check-pill:has(input:checked),.inline-choice-item input:checked+span,.set-feeling-option input:checked+.set-feeling-tile,.pill.selected,.secondary[aria-pressed=true]){
+  background:var(--accent-light);color:var(--accent);border-color:#7d9c58;box-shadow:none}
+:is(#account-root,#sheet) :is(.check-pill span,.pill span,.inline-choice-item>span){overflow-wrap:anywhere}
+:is(#account-root,#sheet) :is(.card,.account-login,.sync-panel,.account-preview,.compact-options,.session-review article,.activity-review-intro,.review-candidate,.log-edit-card,.training-add-row,.scene-picker,.profile-save,.detail-toolbar,.session-info,.session-card,.topic-source,.pack-card,.feedback-entry,.ability-card,.source-card,.knowledge-edit-list){
+  background:var(--paper);border-color:var(--line);color:var(--text);box-shadow:none}
+:is(#account-root,#sheet) :is(.notice,.account-summary>div,.scene-selected-row,.scene-proposal-item,.account-backup-row,.free-history,.assistant-source-card,.self-check,.video-option,.video-log-note,.session-quote,.source-feedback,.log-edit-body,.evidence-quote,.set-record-row,.pack-row,.review-row,.scene-task,.ability-group,.review-card,.usage-card,.activity-preview,.activity-media,.guide-card){
+  background:var(--field);color:var(--text);border-color:var(--line);box-shadow:none}
+:is(#account-root,#sheet) :is(.badge,.account-label,.account-success,.sync-panel .badge,.notice.success,.scene-task.completed,.self-check-result,.trial-tip){background:var(--accent-light);color:var(--accent);border-color:var(--line)}
+:is(#account-root,#sheet) :is(.account-summary dt,.sync-panel p,.account-overview>p,.account-backup-row p,.account-preview p,.sync-detail p){color:var(--muted)}
+:is(#account-root,#sheet) :is(.account-summary dd,.sync-panel h3,.account-heading h1,.session-review .set-line,.feedback-note){color:var(--text)}
+:is(#account-root,#sheet) :is(.notice.error,.notice.error p,.error,.secondary.danger,.danger,.error-text){background:#412924;color:#ffc2af;border-color:#905c50}
+:is(#account-root,#sheet) :is(.primary:disabled,.secondary:disabled){opacity:.48}
+#sheet .review-sheet :is(.review-check,.review-check span,.review-hero strong,.topic-tile strong,.topic-order li){color:var(--text)}
+#sheet .review-sheet .review-hero h3,#sheet .review-sheet .sheet-fields .review-context{color:var(--accent)}
+#sheet :is(.review-sheet .error,.error[role=alert]){background:#412924;color:#ffc2af}
+#sheet .session-review .set-line,#sheet .set-batch-details>summary{color:var(--text)}
+#sheet .sheet-actions :is(button,span){overflow-wrap:anywhere}
+#sheet .sheet-actions .secondary{white-space:normal}
+#sheet .sheet-actions .primary{white-space:normal;min-width:0}
+#account-root{padding-top:18px}
+#account-root .account-heading h1{font-size:26px;letter-spacing:-.03em}
+#account-root .account-heading{margin-bottom:16px}
+#account-root .account-heading a{min-height:44px}
+#account-root .card{padding:18px;border-radius:16px;margin-bottom:14px}
+#account-root .account-summary{gap:5px}
+#account-root .account-summary>div{padding-inline:2px}
+#account-root .account-summary dt{font-size:12px}
+#account-root .account-summary dd{font-size:24px}
+#sheet .sheet-actions>span,#sheet .sheet-actions>span span{color:var(--muted)}
+#sheet .scene-pick-row{border-color:var(--line)}
+#sheet .scene-pick-row:has(input:checked){background:var(--accent-light)}
+#sheet .scene-pick-row:has(input:checked) strong{color:var(--accent)}
+#sheet .scene-pick-row input{width:18px;height:18px}
+#app .journal-page .journal-head .text-button,#app .journal-secondary button{color:var(--muted)}
+#app .journal-page .records-backups summary{min-width:54px}
+#app .journal-page .section .muted{font-size:14px;line-height:1.6}
+#account-root .account-summary{margin:14px 0}
+#account-root .account-login h2{margin:0 0 6px;line-height:1.4}
+#account-root .account-heading h1{margin:3px 0 1px}
+#account-root .account-login p,#account-root .account-overview .small,#account-root .account-heading p{font-size:13px;line-height:1.55}
+#account-root .account-login form{margin-top:12px;gap:9px}
+#account-login-form summary{min-height:44px}
+#account-root .account-overview h2{margin:4px 0}
+#account-root .account-summary>div{padding-block:9px}
+#account-root .account-login .primary{min-height:46px}
+@media(max-height:700px){
+ #account-root{padding:7px 14px 30px}
+ #account-root .account-heading{margin-bottom:10px;gap:2px 8px}
+ #account-root .account-heading h1{font-size:23px;margin-top:2px}
+ #account-root .account-heading p{display:none}
+ #account-root .account-summary{margin:9px 0}
+ #account-root .account-summary>div{padding-block:6px}
+ #account-root .account-overview .section-heading{margin-bottom:0}
+ #account-root .account-summary dd{font-size:20px;margin-top:3px}
+ #account-root .card{padding:12px;margin-bottom:10px}
+ #account-root .account-login form{margin-top:7px;gap:4px}
+ #account-root .account-overview .small{font-size:12px}
+}
+#account-root :is(.sync-conflict,.sync-card,.sync-summary,.account-buttons,.sync-notice,.sync-actions){border-color:var(--line);color:var(--text);background:transparent}
+@media(max-width:380px){
+ #app .journal-head{gap:8px}
+ #app .journal-head h1{font-size:24px}
+ #app .journal-head button{font-size:13px;padding-inline:7px}
+ #app .journal-nav{gap:10px}
+ #app .journal-nav button{font-size:14px}
+ #app .personal-group>summary{font-size:14px}
+ #account-root .card{padding:14px}
+ #account-root .account-summary dt{font-size:11px}
+}
+
+#app.rock-training #video-return{background:var(--paper);color:var(--text);border-color:var(--edge)}
+#app.rock-training #video-return .text-button{color:var(--accent)}
+#app.rock-training .assistant-page .assistant-web:has(input:checked){background:var(--accent-light);color:var(--accent)}
+#app.rock-training .assistant-page #assistant-form .assistant-web:has(input:checked) span{color:var(--accent)}
+#app.rock-training .assistant-page .local-match{background:var(--paper);color:var(--text)}
+#app.rock-training .assistant-page .local-match p{color:var(--text)}
+#app.rock-training.collection-page .knowledge-detail :is(.author-statements,.author-statement,.notebook-plan,.notebook-record,.follow-along-resource,.share-metadata,.plan-outline,.saved-source-action,.activity-video-links){
+  background:var(--paper);color:var(--text);border-color:var(--line)
+}
+#app.rock-training.collection-page .knowledge-detail :is(.author-statement,.notebook-plan,.share-metadata,.video-next){background:var(--field)}
+#app.rock-training.collection-page .knowledge-detail .author-statements{padding:16px 18px}
+#app.rock-training.collection-page .knowledge-detail :is(.author-statement .badge,.notebook-content .badge,.knowledge-management button.text-button,.source-tile-actions button){background:var(--accent-light);color:var(--accent);border-color:var(--line)}
+#app.rock-training.collection-page .knowledge-detail .knowledge-management .knowledge-delete{color:#ffbfaa;background:#3b2924;border-color:#705145}
+#sheet :is(.pool-intent,.pool-suggestion,.pool-suggestion-group.related .pool-suggestion,.log-action-card,.log-item,.log-overview-warning,.activity-review-candidate,.activity-review-picture,.review-save-bar,.action-discovery-card,.activity-video-links,.activity-review-status,.author-statements,.author-statement,.source-brief,.source-note,.note-editor,.uses-editor,.share-metadata,.pack-tabs button,.pack-review-row,.action-frame-preview,.activity-preview,.feedback-meta,.video-log-card,.saved-source-action,.activity-review-candidate>legend){
+  color:var(--text);background:var(--field);border-color:var(--edge);box-shadow:none
+}
+#sheet .review-save-bar{background:var(--paper);padding:12px 0}
+#sheet :is(.notice:not(.error),.log-item label,.activity-review-candidate>legend,.pool-suggestion label,.log-action-card .checkbox-line,.activity-review-intro,.activity-review-picture,.scene-task,.set-batch-details,.activity-review-reference){background:var(--paper);border-color:var(--edge);color:var(--text)}
+#sheet :is(.source-outline>summary span,.outline-item summary,.activity-review-candidate>legend label,.review-save-bar span,.feedback-meta,.feedback-meta span,.pack-row small,.source-outline blockquote,.activity-review-status,.activity-review-intro .small,.activity-review-saved p,.activity-review-picture span,.reference-details summary){color:var(--muted)}
+#sheet :is(.video-action-image,.action-frame-preview,.activity-review-picture img,.activity-review-intro img,.media-zoom,.media-zoom img){background:#171a1b}
+#sheet :is(.pack-review-row:has(input:checked),.pack-tabs button.selected,.pack-tabs button[aria-pressed=true],.identify-choice:has(:checked),.intent-choices label:has(:checked),.activity-review-saved>.icon){background:var(--accent-light);color:var(--accent);border-color:#82995f}
+#sheet .exit-options .exit-continue{background:var(--accent-light);color:var(--accent);border:1px solid #678044}
+#sheet .exit-options .exit-discard{color:#ffc5b4;background:#45271d;border:1px solid #8a564a}
+#app.rock-training .self-check{scroll-margin-block-start:20px}
+#app.rock-training :is(.self-check-history,.ability-entry,.ability-card,.self-check-row,.log-item){background:var(--field);border-color:var(--edge);color:var(--text)}
+#app.rock-training .self-check :is(small,span,p){color:var(--muted)}
+#app.rock-training .self-check button.primary span{color:var(--accent-ink)}
+#sheet .exit-options button :is(strong,small,span){color:inherit}
+#sheet .feedback-meta{background:none}
+#sheet .source-outline .outline-item{border-color:var(--edge);background:var(--field)}
+#sheet .source-outline .outline-item blockquote{background:var(--paper)}
+#account-root .sync-panel :is(.sync-variant,.sync-variant.sync-cloud,.sync-conflict){background:var(--field);color:var(--text);border-color:var(--edge)}
+#account-root .sync-panel .sync-variant.selected{background:var(--accent-light);border-color:var(--accent)}
+#account-root .sync-panel :is(.sync-state-error,.sync-state-conflict){background:#45271d;color:#ffc5b4}
+#account-root .sync-panel :is(.sync-state-offline,.sync-state-pending,.sync-state-images){background:#463923;color:#f3d69b}
+#account-root .sync-panel .sync-state-complete{background:var(--accent-light);color:var(--accent)}
+#app.rock-training .assistant-page .assistant-progress{border:none}
+#app .ask-welcome{display:grid;gap:10px;justify-items:center;padding:15px 0;max-width:420px;align-self:center;width:100%}
+#app .ask-welcome .ask-logo{color:var(--accent)}
+#app .ask-welcome .ask-logo svg{width:26px;height:26px}
+#app .ask-shortcuts{display:grid;gap:0;width:100%;margin:14px auto 0;text-align:left}
+#app .ask-shortcuts button{min-height:52px;white-space:normal;overflow-wrap:anywhere;text-align:left;display:flex;justify-content:space-between;align-items:center;background:none;border-bottom:1px solid var(--line);gap:8px;width:100%;font-size:15px;color:var(--text);padding:10px 0}
+#app .ask-shortcuts .icon{color:var(--muted);flex:none;width:17px}
+#app .cross-group summary{min-height:44px;font-size:14px;cursor:pointer;padding:10px 0;color:var(--accent);line-height:1.6}
+#app .cross-answers .local-match{margin:4px 0 6px}
+#app .cross-answers .text-button{min-height:44px;white-space:normal;text-align:left;line-height:1.5;overflow-wrap:anywhere}
+#app .cross-source{border-bottom:1px solid var(--line);padding-bottom:8px}
+#app .cross-source strong{display:block;font-size:16px;line-height:1.5;overflow-wrap:anywhere;margin-top:12px}
+#app .cross-source small{display:block;font-size:13px;color:var(--muted)}
+#app .cross-answers b{font-size:15px;font-weight:600}

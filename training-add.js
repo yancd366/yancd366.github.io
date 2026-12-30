@@ -27,7 +27,7 @@ export function addTrainingItem(state, {planId, activityId, name, position}) {
   const id = uid();
   const item = {
     id, activityId: activity?.id || null, manual: true, addedDuringTraining: true,
-    ...(activity ? {} : {customName}),
+    ...(activity ? {} : {customName,temporaryActivityId:'temp-'+id}),
     activitySnapshot: activity ? structuredClone(activity) : {id, name: customName, equipment: [], body: [], category: 'unknown'},
     plannedMinutes: activity?.minutes || 0, prescription: null, status: 'pending',
     actualMinutes: null, actualSets: null, actualReps: null, actualLoadKg: null, actualSetDetails: null, feedback: ''

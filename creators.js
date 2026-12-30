@@ -2,6 +2,7 @@
 // 与 knowledge.js 同一条纪律：AI 只能复述已确认卡片里的内容，每条原则都要逐字指回来源卡；
 // 用户逐条确认后才写入 state.creatorProfiles。本文件是纯函数，不发网络请求。
 import { activities, activityById } from './catalog.js';
+import {sourceFields,supportedCitation} from './fact-support.js';
 
 const uid=()=>globalThis.crypto?.randomUUID?.()||`creator-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const clip=(value,max)=>String(value||'').trim().slice(0,max);
@@ -76,9 +77,7 @@ export function buildCreatorMethodInput(state,creatorKey){
   };
 }
 
-// 一条引证要逐字来自某张卡的观点文字或引证（squash 后子串匹配）。
-const cardHaystack=card=>squash((card.claims||[]).flatMap(c=>[c.text,c.quote]).concat([card.title,card.summary]).join(' '));
-const validQuote=(quote,haystack)=>{const q=squash(quote);return Boolean(q)&&haystack.includes(q);};
+const cardHaystack=card=>[...sourceFields(card),{text:card.summary,originals:[]}];
 
 export function validateCreatorMethod(output,{cards}){
   if(!Array.isArray(cards)||!cards.length)return {ok:false,errors:['没有可供归纳的知识卡。']};
@@ -102,7 +101,7 @@ export function validateCreatorMethod(output,{cards}){
     const sources=[];
     rawSources.forEach(s=>{
       const cardId=s?.cardId,quote=clip(s?.evidenceQuote||s?.quote,500);
-      if(cardId&&cardIds.has(cardId)&&validQuote(quote,haystacks.get(cardId)))sources.push({knowledgeId:cardId,quote});
+      if(cardId&&cardIds.has(cardId)&&supportedCitation(haystacks.get(cardId),quote,text))sources.push({knowledgeId:cardId,quote});
     });
     if(!sources.length)errors.push(`${at}的来源必须逐字摘自对应知识卡`);
     if(text&&sources.length&&!forbidden.test(text))drafts.push({text,sources});

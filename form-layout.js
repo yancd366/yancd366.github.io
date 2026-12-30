@@ -1,6 +1,18 @@
 // One scroller per sheet. Keep the native form and submitter (including secondary
 // submit actions) intact. Multi-form settings and custom review bars own their layout.
 const singleForms=new Set([
+  'issue-history','issue-form','issue-drop',
+  'routine-form',
+  'version-form','template-form','template-rename-form',
+  'trial-batch','trial-detail',
+  'focus-review',
+  'plan-change-form',
+  'trend-index','trend-detail','trend-check',
+  'memory-index','memory-detail','memory-edit','memory-delete',
+  'topic-detail','topic-create','topic-compare','topic-sources','topic-index','topic-detach',
+  'topic-edit-form','topic-from-session',
+  'trial-form',
+  'review-export-form','review-preview-form','review-import-form','review-result-form','review-log-form',
   'compose-topic','pack-builder','pack-review','activity-form','book-form','capture-form','knowledge-form','knowledge-confirm-form',
   'follow-along-form','video-log','scene-form','scene-confirm-form','scene-done-form',
   'scene-ai-form','scene-pool-input','manual-log-form','finish-form','session-form',
@@ -9,7 +21,7 @@ const singleForms=new Set([
   'observation-form','digest-confirm-form','method-confirm-form','source-feedback-form',
   'share-features-form','ingest-settings-form','daily-settings-form','daily-done-form',
   'share-batch-picker','series-edit-form','recorded-set-edit-form','studio-superset-form',
-  'identify-form','training-clip-form','action-source-form','action-goals-form','search-confirm-form'
+  'identify-form','training-clip-form','action-source-form','action-goals-form','search-confirm-form','identity-form','combined-form'
 ]);
 
 export function layoutSheet(dialog){

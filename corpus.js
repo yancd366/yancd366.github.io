@@ -1,3 +1,4 @@
+import {sourceFields,supportedCitation,preciseClaim,supportsMovements,exactPassage} from './fact-support.js';
 import {savedGoalIds,goalsInText,goalMatch,TRAINING_GOALS} from './training-features.js';
 // 个人知识语料：所有已确认的知识条目（视频、粘贴文字、书、AI 搜索、自己的想法）统一成一种视图。
 // 旧条目不改写：来源类型和可信级别从已有字段推出来；新条目在保存时写入 sourceKind / topics。纯函数。
@@ -118,22 +119,33 @@ export function buildKnowledgeAskInput(state, question, { budget = 10000, now = 
   return { today: now.toISOString().slice(0, 10), question: q, entries, summaries, totalEntries: corpusEntries(state).length, limits: { maxPoints: 6, maxSourcesPerPoint: 3 } };
 }
 const forbidden = /诊断|治疗|治愈|根治|矫正|(?:无力|失衡|紧张|薄弱).{0,8}(?:导致|造成)|(?:导致|造成).{0,12}(?:圆肩|骨盆|疼痛|痛)/;
-export function validateKnowledgeAnswer(output, input) {
+export function validateKnowledgeAnswer(output, input, {quoteFallback=false}={}) {
   if (!output || !['ok', 'empty'].includes(output.status)) return { ok: false, errors: ['status 应为 ok / empty'] };
-  if (output.status === 'empty') return { ok: true, status: 'empty', reason: clip(output.reason, 300) || '你的知识库里没有找到和这个问题相关的内容。' };
-  const hay = new Map([...input.entries.map(e => [e.id, squash([e.title, ...e.points.flatMap(p => [p.text, p.quote])].join(' '))]),
-    ...input.summaries.map(c => [c.id, squash([c.title, ...c.principles.flatMap(p => [p.text, ...p.quotes])].join(' '))])]);
+  if (output.status === 'empty') return { ok: true, status: 'empty', reason: '已确认的资料不足以回答这个问题。' };
+  const hay = new Map([...input.entries,...input.summaries].map(e=>[e.id,sourceFields(e)]));
   const titles = new Map([...input.entries, ...input.summaries].map(x => [x.id, { title: x.title, kind: x.kind || x.type, trust: x.trust || '' }]));
-  const points = Array.isArray(output.answer) ? output.answer : [], errors = [], answer = [];
+  const points = Array.isArray(output.answer) ? output.answer : [], errors = [], answer = [], excerpts=[];
   if (!points.length || points.length > 6) errors.push('answer 应有 1～6 条');
   points.slice(0, 6).forEach((p, n) => {
     const at = `第 ${n + 1} 条回答`, text = clip(p?.text, 400);
     if (!text) errors.push(`${at}需要 text`);
     if (forbidden.test(text)) errors.push(`${at}不能写诊断、治疗或因果结论`);
-    const sources = (Array.isArray(p?.sources) ? p.sources : []).slice(0, 3).filter(s => hay.has(s?.id) && squash(s.quote) && hay.get(s.id).includes(squash(s.quote))).map(s => ({ id: s.id, quote: clip(s.quote, 300), ...titles.get(s.id) }));
-    if (!sources.length) errors.push(`${at}的来源必须逐字摘自输入里的知识条目`);
-    if (text && sources.length && !forbidden.test(text)) answer.push({ text, sources });
+    const cited=(Array.isArray(p?.sources)?p.sources:[]).slice(0,3)
+      .filter(s=>hay.has(s?.id)&&typeof s.quote==='string'&&s.quote.trim().length<=300)
+      .map(s=>({id:s.id,quote:s.quote.trim(),...titles.get(s.id)}));
+    const sources=cited.filter(s=>supportedCitation(hay.get(s.id),s.quote,text));
+    const supported=sources.length&&supportsMovements(text,sources.map(s=>s.quote));
+    if (!supported) errors.push(`${at}需要同一段逐字原文支持。动作、用量、时间和完成情况请只保留原话。`);
+    if (text && supported && !forbidden.test(text))answer.push({text,sources});
+    else if(quoteFallback)for(const s of cited){
+      if(hay.get(s.id).some(f=>f.originals.some(raw=>exactPassage(raw,s.quote)))&&!forbidden.test(s.quote))excerpts.push(s);
+    }
   });
+  if(errors.length&&quoteFallback){
+    if(excerpts.length)answer.push({text:'部分说法依据不足，仅保留可核对的原文。',sources:excerpts.slice(0,3)});
+    if(!answer.length)return {ok:true,status:'empty',reason:'这次未找到能核实回答的原文。'};
+    return {ok:true,status:'ok',answer,gaps:''};
+  }
   if (errors.length) return { ok: false, errors };
-  return { ok: true, status: 'ok', answer, gaps: clip(output.gaps, 300) };
+  return { ok: true, status: 'ok', answer, gaps: preciseClaim(output.gaps)||forbidden.test(output.gaps)?'':clip(output.gaps, 300) };
 }

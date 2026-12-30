@@ -14,6 +14,8 @@ import {suggestTrainingFeatures} from './training-features.js';
 import {SHARE_USES,isActionImage} from './knowledge-presentation.js';
 import {loadAssistantPlan} from './assistant-plan.js';
 import {listClips,readClip,writeClip,deleteClip,inspectClip,clipFrames} from './training-clips.js';
+import {focusReview,rangeFields,rangeOf,bindBounds} from './clip-window-ui.js';
+import {removeFocusSegment} from './clip-window.js';
 import {validateClipObservation} from './clip-evidence.js';
 import {canAddTrainingItem,liveTrainingBlock,addTrainingItem,trainingAddHTML,trainingAddResults} from './training-add.js';
 import { activities, goals, places, equipmentLabels, sources, relations, bodyRegions, regionLabel, systems } from './catalog.js';
@@ -38,7 +40,7 @@ import { buildCreatorMethodInput,validateCreatorMethod,applyCreatorMethod,creato
 import { applyReplacement } from './domain.js';
 import { normalizeTopics, corpusTopics, buildKnowledgeAskInput, validateKnowledgeAnswer } from './corpus.js';
 import { USES, useLabel, usesFor, addManualUse, deleteUse } from './activity-uses.js';
-import { defaultPlanName,templateFromPlan,templateFromSession,saveTemplate,renameTemplate,deleteTemplate,markTemplateUsed,loadTemplate } from './saved-plans.js';
+import { templatePreview,defaultPlanName,templateFromPlan,templateFromSession,saveTemplate,renameTemplate,deleteTemplate,markTemplateUsed,loadTemplate } from './saved-plans.js';
 import { pauseActiveTimer, resumeActiveTimer,updateViewDwell,viewDwellText } from './timing.js';
 import { routes, shell, todayHTML, recordsHTML, sessionReviewHTML, libraryHTML, knowledgeHTML, knowledgeDetailHTML, bodyHTML } from './views.js';
 import {createFreeWorkout,isFreeWorkout,selectFreeActivity,freeRecordingBlock,removeFreeSet,removeFreePending,freeRegionLabels} from './free-training.js';
@@ -55,14 +57,34 @@ import {plannerOrder,movePlannerSection} from './planner-layout.js';
 import {suggestActivityRegions} from './activity-regions.js';
 import {sourceExtractionSnapshot,recordSourceExtraction,sourceExtractionState} from './source-extractions.js';
 import {saveSourceFeedback,sourceFeedbackHTML,feedbackFormHTML} from './source-feedback.js';
-import {buildSourceBriefInput,buildSourceDetailInput,validateSourceBrief,evidenceSignature,sourceBriefHTML} from './source-brief.js';
+import {buildSourceBriefInput,buildSourceDetailInput,validateSourceBrief,reviewSourceBrief,evidenceSignature,sourceBriefHTML} from './source-brief.js';
 import {sceneById,sceneDay,saveScene,removeScene,proposeSceneDay,confirmSceneDay,sceneDayPlan,confirmSceneItem,skipSceneItem,applySceneSession,scenePlanStartReason,addSceneActivities} from './movement-scenes.js';
 import {scenesHTML,sceneEditorHTML,sceneSelectedHTML,readSceneForm,sceneProposalHTML,sceneDayHTML} from './scene-views.js';
 import {buildSceneAIInput,validateSceneAI} from './scene-ai.js';
 import {buildActionDiscoveryInput,webActionSource,webActionIntakeInput,saveWebActionSource} from './action-discovery.js';
 import {actionSearchForm,actionDiscoveryHTML,actionSourceForm} from './action-discovery-view.js';
-import {createStudio,upgradeStudio,pickStudioActivity,toggleStudioItem,studioHasPendingInput,markStudioDone,studioSetMetadata,studioRecordBlock,acknowledgeStudioItem,toggleStudioSelection,addStudioSelection,nextStudioGroupItem,finishStudioGroup,ungroupStudio,repeatSession,addStudioCustom,studioDataForStorage,studioGroupFor,studioGroupRounds,setStudioSeries,recordStudioSeries,addStudioSuperset} from './training-studio.js';
-import {studioCandidatesHTML,studioSupersetForm} from './training-studio-view.js';
+import {previousExercise} from './training-identity.js';
+import {identityForm,identityOptionsHTML,reviewIdentity} from './activity-matching.js';
+import {combinedDraft,applyCombined} from './combined-intake.js';
+import {combinedForm,updateCombined} from './combined-intake-view.js';
+import {openReviewExport} from './review-ui.js';
+import {reminderState,changeReminder,reminderBanner} from './review-reminder.js';
+import {createSpecialtyUI} from './specialty-ui.js';
+import {createIssueUI} from './correction-view.js';
+import {chooseRoutine} from './routine-ui.js';
+import {routineStartReason} from './routine-links.js';
+import {configurePicker,templatePicker,templateHistory} from './template-history.js';
+import {confirmRevision} from './template-versions.js';
+import {createTrialShelf} from './trial-list-view.js';
+import {topicsPage,dataRoutes,materialTabs,resourceHead} from './collection-hub.js';
+import {createExperienceUI} from './experience-ui.js';
+import {createTrendUI} from './trend-ui.js';
+import {showPlanChanges} from './plan-adjustment-ui.js';
+import {trialHTML,applyTrial,trialFeedbackHTML,applyTrialFeedback} from './trial-cue.js';
+import {checkSlot} from './specialty-version.js';
+import {savePersonalText,saveTrialIdea,addCaptureReason,trialForm} from './trial-ideas.js';
+import {createStudio,restoreTemporary,upgradeStudio,pickStudioActivity,toggleStudioItem,studioHasPendingInput,markStudioDone,studioSetMetadata,studioRecordBlock,acknowledgeStudioItem,toggleStudioSelection,addStudioSelection,nextStudioGroupItem,finishStudioGroup,ungroupStudio,repeatSession,addStudioCustom,studioDataForStorage,studioGroupFor,studioGroupRounds,setStudioSeries,recordStudioSeries,addStudioSuperset} from './training-studio.js';
+import {studioCandidatesHTML,studioSupersetForm,checklistRows,rememberSlot} from './training-studio-view.js';
 import {durationAt} from './training-duration.js';
 import {logConfirmationHTML} from './training-log-view.js';
 import {buildScenePoolInput,validateScenePool,mergePoolSuggestions,applyScenePoolSelection} from './scene-pool.js';
@@ -96,7 +118,7 @@ try {
   if(state.schemaVersion!==SCHEMA_VERSION||!Array.isArray(state.sessions)||!state.profile||!Array.isArray(state.notes)||!Array.isArray(state.knowledge)||!Array.isArray(state.captures)||!Array.isArray(state.observations))throw new Error('记录格式不兼容');
 }catch{state=initialState();storageError=true;}
 syncPersonalActivities(state);
-function locationRoute(){const [route,query='']=location.hash.slice(1).split('?');return {page:routes[route]||route==='assistant'?route:'today',knowledgeId:route==='knowledge'?new URLSearchParams(query).get('card'):null};}
+function locationRoute(){const [route,query='']=location.hash.slice(1).split('?');return {page:Object.hasOwn(routes,route)||dataRoutes.includes(route)||route==='assistant'?route:'today',knowledgeId:route==='knowledge'?new URLSearchParams(query).get('card'):null};}
 let {page,knowledgeId:knowledgeDetailId}=locationRoute(),knowledgeListScroll=0,dwellClock=null;
 let request=structuredClone(state.draft?.request||{minutes:30,place:'home',focus:state.profile.focus,readiness:'normal',targetRegions:[]});
 let filters={search:'',category:'all',system:'all',place:'all',personal:'all'},knowledgeFilter='all',knowledgeTopic='',knowledgeKind='',knowledgeUse='',toastTimer;
@@ -129,6 +151,18 @@ function commit(change){
   catch{toast('保存失败：浏览器空间不足或存储不可用。请导出备份。');return false;}
 }
 const packs=createPackUI({getState:()=>state,getMediaScope:()=>scopeMediaKey(accountScope),showModal,commit,render,toast});
+const topicsUI=createSpecialtyUI({getState:()=>state,commit,render,showModal,toast,navigate,getRequest:()=>currentFollowRequest()});
+const memories=createExperienceUI({getState:()=>state,commit,showModal,render,toast});
+const trends=createTrendUI({getState:()=>state,showModal,commit,render});
+const corrections=createIssueUI({getState:()=>state,commit,showModal,render,toast});
+const shelf=createTrialShelf({getState:()=>state,getRequest:currentFollowRequest,commit,showModal,render,toast,navigate,canLeaveAction,focusStudioCard});
+function refreshReviewHint(){
+  document.querySelector('.month-hint')?.remove();
+  if(storageError||accountLocked||document.hidden||!currentAccountMatches()||!['today','records'].includes(page)||state.draft)return;
+  const html=reminderBanner(reminderState(localStorage,activeStoreKey));
+  if(html)document.querySelector('#app main>.content')?.insertAdjacentHTML('afterbegin',html);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReviewHint();});
 function renderTrainingStep(){
   render();
   const target=$('.running')||$('.plan-preview');
@@ -137,21 +171,38 @@ function renderTrainingStep(){
 
 function render(){
   if(accountLocked)return;
-  const layoutOpen=$('.planner-layout-settings')?.open, studioOptionsOpen=$('.studio-preferences')?.open;
+  const layoutOpen=$('.planner-layout-settings')?.open, studioOptionsOpen=$('.studio-preferences')?.open,addingToTopic=$('.topic-add')?.open;
   const oldChat=$('.assistant-messages'),chatScroll=oldChat?{id:oldChat.dataset.thread,top:oldChat.scrollTop,bottom:oldChat.scrollHeight-oldChat.scrollTop-oldChat.clientHeight<80}:null;
   if(!storageError&&!currentAccountMatches()){lockAccountPage();return;}
   if(!state.draft)request={...request,timeMode:'training',minutes:Math.max(10,Math.min(120,Number(request.minutes)||20))};
-  const content={assistant:()=>'',today:()=>todayHTML(state,request,aiState),records:()=>recordsHTML(state,aiState),library:()=>libraryHTML(state,filters),knowledge:()=>knowledgeDetailId?knowledgeDetailHTML(state,knowledgeDetailId):knowledgeHTML(state,knowledgeFilter,knowledgeTopic,knowledgeKind,knowledgeUse),body:()=>bodyHTML(state,accountEntryHTML(accountScope))}[page]();
+  const section={topics:()=>topicsPage(state),trials:()=>shelf.page(),assistant:()=>'',today:()=>todayHTML(state,request,aiState),records:()=>recordsHTML(state,aiState),library:()=>libraryHTML(state,filters),knowledge:()=>knowledgeDetailId?knowledgeDetailHTML(state,knowledgeDetailId):knowledgeHTML(state,knowledgeFilter,knowledgeTopic,knowledgeKind,knowledgeUse),body:()=>bodyHTML(state,accountEntryHTML(accountScope))}[page]();
+  const collection=dataRoutes.includes(page);
+  const content=collection&&!knowledgeDetailId?'<div class="collection-hub">'+resourceHead(page)+materialTabs(state,page)+section+'</div>':section;
   // Keep the same countdown nodes when the workout and its action bar are re-rendered.
   const clocks=[$('#rest'),$('#timer')];
   visibleIndex=[];
-  $('#app').innerHTML=shell(page,state,page==='assistant'?assistantHTML(assistantState.thread,{...assistantState,captures:state.captures,knowledge:state.knowledge,videoPanel:assistantVideoPanel(),canCancel:assistantState.busy,busy:assistantState.busy||aiState.busy||!assistantState.thread}):content,storageError);
+  $('#app').innerHTML=shell(page,state,page==='assistant'?assistantHTML(assistantState.thread,{...assistantState,captures:state.captures,knowledge:state.knowledge,sessions:state.sessions,observations:state.observations,experiences:state.experiences,specialties:state.specialties,activityExtractions:state.activityExtractions,sourceFeedback:state.sourceFeedback,videoPanel:assistantVideoPanel(),canCancel:assistantState.busy,busy:assistantState.busy||aiState.busy||!assistantState.thread}):content,storageError);
   if(layoutOpen&&$('.planner-layout-settings'))$('.planner-layout-settings').open=true;
+  refreshReviewHint();
   if(studioOptionsOpen&&$('.studio-preferences'))$('.studio-preferences').open=true;
+  if(addingToTopic&&$('.topic-add'))$('.topic-add').open=true;
   $('#app').classList.toggle('assistant-mode',page==='assistant');
-  if(page==='assistant'){fitAssistantComposer();const chat=$('.assistant-messages');if(chat)chat.scrollTop=!chatScroll||chatScroll.id!==chat.dataset.thread||chatScroll.bottom?chat.scrollHeight:chatScroll.top;}
+  $('#app').classList.toggle('collection-page',collection);
+  $('#app').classList.add('rock-training');
+  $('#app').dataset.page=page;
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content','#151819');
+  if(page==='assistant'){
+    fitAssistantComposer();
+    const chat=$('.assistant-messages');
+    if(chat){
+      chat.scrollTop=!chatScroll||chatScroll.id!==chat.dataset.thread||chatScroll.bottom?chat.scrollHeight:chatScroll.top;
+      const remember=()=>chat.toggleAttribute('data-follow-latest',chat.scrollHeight-chat.scrollTop-chat.clientHeight<24);
+      remember();chat.addEventListener('scroll',remember,{passive:true});
+    }
+  }
   if(accountScope&&$('.account-entry>div'))$('.account-entry>div').insertAdjacentHTML('beforeend',`<small class="account-sync-note" data-app-sync-status>${esc(syncStatusText(cloudSyncStatus))}</small>`);
   if(page==='knowledge'&&!knowledgeDetailId)enhanceKnowledgeFilters();
+  if(page==='trials')shelf.bind();
   showOfflineStatus(offlineStatus);
   hydrateImages($('#app'));
   for(const form of document.querySelectorAll('#app form'))form.dataset.initial=JSON.stringify([...new FormData(form)]);
@@ -236,10 +287,11 @@ async function clipDetail(id){
   showModal(row.name,`<div id="clip-detail" data-id="${esc(id)}"><video id="clip-video" controls playsinline preload="metadata"></video>
    ${observations?`<details><summary>看取样画面观察</summary><ol>${observations}</ol></details>`:''}
    ${row.message?`<p class="notice">${esc(row.message)}</p>`:''}
-   ${row.resolved?`<p>已核对 · ${esc(activityById(row.resolved)?.name||'已保存动作')}</p>`:busy?'<p role="status">正在提取画面并识别…</p>':row.intake?`<button class="primary full" data-clip-review="${esc(id)}">核对动作</button>`:`<p class="helper left">识别时会把短片抽取的截图发给已配置的 AI 服务。</p><button class="primary full" data-clip-analyze="${esc(id)}">开始识别</button><button class="secondary full" data-clip-manual="${esc(id)}">自己填写动作</button>`}
+   ${row.resolved?`<p>已核对 · ${esc(activityById(row.resolved)?.name||'已保存动作')}</p>`:busy?'<p role="status">正在提取画面并识别…</p>':row.intake?`<button class="primary full" data-clip-review="${esc(id)}">核对动作</button>`:`<details id="clip-subrange"><summary>快速动作 · 只看选定时段</summary>${rangeFields(0,Math.min(row.durationMs,20000))}</details><p class="helper left">展开选段后仅取这一段的 5 帧。收起则取全片 5 帧，点击识别才发送给 AI。</p><button class="primary full" data-clip-analyze="${esc(id)}">开始识别</button><button class="secondary full" data-clip-manual="${esc(id)}">自己填写动作</button>`}
    <div class="run-add-row"><button class="text-button" data-action="training-clips">返回短片列表</button><button class="text-button" data-clip-delete="${esc(id)}" ${busy?'disabled':''}>删除短片</button></div></div>`);
   clipPreviewURL=URL.createObjectURL(row.file);
   $('#clip-video').src=clipPreviewURL;
+  if($('#clip-subrange'))bindBounds($('#clip-subrange'),$('#clip-video'));
 }
 async function analyzeTrainingClip(id){
   if(busyClips.has(id)||state.draft?.startedAt||!ensureAI()) {
@@ -251,8 +303,10 @@ async function analyzeTrainingClip(id){
   try{
     const row=await readClip(scope,id);
     if(!row||row.resolved||row.intake)return;
+    const picker=$('#clip-subrange');
+    const selected=picker?.open?rangeOf(picker,row.durationMs):null;
     await clipDetail(id);
-    const frames=await clipFrames(row.file);
+    const frames=await clipFrames(row.file,selected);
     const observation=await askAI('clip-observe',{frames},reply=>validateClipObservation(reply,frames),{repair:false});
     if(observation.status!=='ok')await writeClip({...row,message:observation.message});
     else{
@@ -307,6 +361,11 @@ document.addEventListener('change',event=>{
 });
 for(const type of ['input','change'])document.addEventListener(type,event=>{
   const form=event.target.form;
+  if(form?.hasAttribute('data-set-form')&&form.closest('#app')&&state.draft?.studioVersion===1){
+    const current=studioInputs().find(i=>i.itemId===form.dataset.item);
+    if(current)commit(s=>keepStudioInputs(s.draft,[current]));
+    return;
+  }
   if(!form?.hasAttribute('data-series-form'))return;
   try{persistSeriesInput(form);}catch(error){toast(error.message);}
 });
@@ -319,7 +378,10 @@ document.addEventListener('reset',event=>{
     return;
   }
   if(event.target.hasAttribute('data-set-form')){
-    if(state.draft?.studioVersion===1&&state.draft.items.some(item=>item.id===form.dataset.item&&item.studioSetInput))commit(s=>{delete s.draft.items.find(item=>item.id===form.dataset.item).studioSetInput;});
+    if(state.draft?.studioVersion===1&&state.draft.items.some(item=>item.id===form.dataset.item&&item.studioSetInput))commit(s=>{
+      const row=s.draft.items.find(item=>item.id===form.dataset.item);
+      delete row.studioSetInput;delete row.studioDraftPhase;
+    });
     queueMicrotask(()=>syncSetMeasurement(event.target));
   }
 });
@@ -350,8 +412,14 @@ async function initAssistant(context={}){
  const scope=activeStoreKey;assistant=createAssistantController({scope,store:assistantStore,getState:()=>state,ask:askAI,
  videoDefaults:()=>request,canAsk:()=>Boolean(aiState.ready&&aiState.paired&&state.settings.aiConsent?.providerId===aiState.consentId),trainingPlan:prepareAssistantTrainingPlan,search:async question=>askAI('knowledge-search',buildActionDiscoveryInput(state,question),validateSearch,{repair:false}),readSource:readAssistantTeaching,check:()=>!accountLocked&&activeStoreKey===scope&&currentAccountMatches(),onUpdate:s=>{assistantState=s;if(page==='assistant')render();},knowledge:async question=>{const input=buildKnowledgeAskInput(state,question);
    if(!input.entries.length&&!input.summaries.length)return {text:'没有找到能够引用的已入库材料。',knowledgeAnswer:{status:'empty',reason:'没有匹配的已入库材料。'}};
-   const r=await askAI('knowledge-ask',input,x=>validateKnowledgeAnswer(x,input));return {text:r.status==='empty'?r.reason:r.answer.map(x=>x.text).join('\n\n'),knowledgeAnswer:r};}});
- assistantLoading=assistant.load(context).catch(e=>{assistantState={thread:null,busy:false,error:e.message};if(page==='assistant')render();});
+   const r=await askAI('knowledge-ask',input,x=>validateKnowledgeAnswer(x,input,{quoteFallback:true}));return {text:r.status==='empty'?r.reason:r.answer.map(x=>x.text).join('\n\n'),knowledgeAnswer:r};}});
+ const client=assistant;
+ assistantLoading=client.load(context).catch(e=>{
+   if(assistant!==client||accountLocked||scope!==activeStoreKey)return;
+   client.stop();assistant=null;assistantLoading=null;
+   assistantState={thread:null,busy:false,retryContext:context,error:e.message||'暂时无法读取对话。'};
+   if(page==='assistant')render();
+ });
  await assistantLoading;
 }
 async function openAssistant(context={}){
@@ -445,13 +513,33 @@ function enhanceKnowledgeFilters(){
   visibleIndex=collectionIndex(state,[...document.querySelectorAll('.knowledge-preview')].map(node=>byId.get(node.dataset.knowledgeId)).filter(Boolean));
   filterKnowledgeCards();
   const source=$('#app .kind-pills'),topic=$('#app .topic-pills');
-  if(source||topic){const more=document.createElement('details');more.className='knowledge-more-filters';const active=[knowledgeFilter==='saved'?'已入库':knowledgeFilter==='inbox'?'未入库':'',knowledgeKind,knowledgeTopic].filter(Boolean);
-    more.innerHTML=`<summary>${active.length?'已筛选 · '+esc(active.join(' · ')):'状态、来源与主题'}</summary>`;more.append(status);if(source)more.append(source);if(topic)more.append(topic);bar.insertAdjacentElement('afterend',more);}
+  if(source||topic){const more=document.createElement('details');more.className='knowledge-more-filters';const active=[knowledgeUse,knowledgeFilter==='saved'?'已入库':knowledgeFilter==='inbox'?'未入库':'',knowledgeKind,knowledgeTopic].filter(Boolean);
+    more.innerHTML=`<summary>${active.length?'已筛选 · '+esc(active.join(' · ')):'状态、来源与主题'}</summary>`;more.append(status);if(source)more.append(source);if(topic)more.append(topic);bar.insertAdjacentElement('afterend',more);more.append(bar);}
 }
 function navigate(next){if(state.draft?.studioVersion===1&&!canLeaveAction())return;if($('#sheet').open)$('#sheet').close();page=next;knowledgeDetailId=null;location.hash=next;render();window.scrollTo({top:0});}
-function openKnowledge(id){if(page==='knowledge'&&!knowledgeDetailId)knowledgeListScroll=window.scrollY;page='knowledge';knowledgeDetailId=id;location.hash=`knowledge?card=${encodeURIComponent(id)}`;render();window.scrollTo({top:0});$('#knowledge-detail-title')?.focus({preventScroll:true});}
-function backToKnowledge(){knowledgeDetailId=null;page='knowledge';location.hash='knowledge';render();window.scrollTo({top:knowledgeListScroll});}
-window.addEventListener('hashchange',()=>{const next=locationRoute();if(page!==next.page||knowledgeDetailId!==next.knowledgeId){const returning=Boolean(knowledgeDetailId)&&next.page==='knowledge'&&!next.knowledgeId;if($('#sheet').open)$('#sheet').close();page=next.page;knowledgeDetailId=next.knowledgeId;render();window.scrollTo({top:returning?knowledgeListScroll:0});}});
+function openKnowledge(id){
+  const from=['topics','trials'].includes(page)?page:'';
+  if(!knowledgeDetailId)knowledgeListScroll=page==='knowledge'||from?window.scrollY:0;
+  page='knowledge';knowledgeDetailId=id;
+  location.hash='knowledge?card='+encodeURIComponent(id)+(from?'&from='+from:'');
+  render();window.scrollTo({top:0});$('#knowledge-detail-title')?.focus({preventScroll:true});
+}
+function backToKnowledge(){
+  const from=new URLSearchParams(location.hash.split('?')[1]).get('from');
+  knowledgeDetailId=null;page=['topics','trials'].includes(from)?from:'knowledge';
+  location.hash=page;render();window.scrollTo({top:knowledgeListScroll});
+}
+window.addEventListener('hashchange',()=>{
+  const next=locationRoute();
+  if(page===next.page&&knowledgeDetailId===next.knowledgeId)return;
+  const returning=Boolean(knowledgeDetailId)&&next.page==='knowledge'&&!next.knowledgeId;
+  if(next.page==='assistant')assistantReturn={page,knowledgeId:knowledgeDetailId,scroll:window.scrollY};
+  if($('#sheet').open)$('#sheet').close();
+  page=next.page;knowledgeDetailId=next.knowledgeId;
+  render();
+  if(page==='assistant'&&!accountLocked)initAssistant();
+  window.scrollTo({top:returning?knowledgeListScroll:0});
+});
 function enableMediaZoom(root){for(const img of root.querySelectorAll('.source-tile img,.image-reference img,.batch-evidence img,.activity-review-intro img,.activity-media img')){if(img.closest('button'))continue;const button=document.createElement('button');button.type='button';button.className='media-zoom';button.dataset.mediaZoom='';button.setAttribute('aria-label','放大查看配图');img.replaceWith(button);button.append(img);button.insertAdjacentHTML('beforeend','<span class="zoom-hint">点图放大</span>');}}
 function hydrateImages(root=document){enableMediaZoom(root);for(const image of root.querySelectorAll('img[data-local-image]')){const key=image.dataset.localImage;if(mediaUrls.has(`local:${key}`)){image.src=mediaUrls.get(`local:${key}`);continue;}readImage(key).then(blob=>{if(!image.isConnected)return;if(!blob){image.alt='配图尚未下载，请在账号页恢复配图';return;}const url=URL.createObjectURL(blob);mediaUrls.set(`local:${key}`,url);image.src=url;}).catch(()=>{});}for(const image of root.querySelectorAll('img[data-frame-capture]')){if(image.dataset.localImage||image.dataset.loading==='true'||image.hasAttribute('src'))continue;const capture=state.captures.find(x=>x.id===image.dataset.frameCapture),segment=capture?.actionSegments?.find(x=>x.id===image.dataset.frameSegment)||capture?.videoEvidence?.find(x=>x.id===image.dataset.frameSegment);if(!capture||!segment?.thumbnail)continue;const key=`frame:${segment.thumbnail.jobId}:${segment.thumbnail.index}`;if(mediaUrls.has(key)){image.src=mediaUrls.get(key);continue;}image.dataset.loading='true';readActionFrame(capture,segment,state).then(blob=>{rememberMediaBlob(key,blob);if(!image.isConnected)return;const url=URL.createObjectURL(blob);mediaUrls.set(key,url);image.src=url;}).catch(()=>{image.alt='动作截图暂不可用，请重新解析视频';}).finally(()=>{image.dataset.loading='false';});}for(const image of root.querySelectorAll('img[data-capture-image]')){if(image.dataset.localImage||image.dataset.loading==='true'||image.hasAttribute('src'))continue;if(image.closest('details:not([open])'))continue;const capture=state.captures.find(x=>x.id===image.dataset.captureImage),index=Number(image.dataset.imageIndex),item=capture?.imageEvidence?.find(x=>x.imageIndex===index),live=capture?.liveVideoEvidence?.find(x=>x.imageIndex===index),thumbnail=item?.thumbnail||live?.coverThumbnail;if(!capture||!thumbnail)continue;const mediaItem={thumbnail,imageIndex:index};const key=`postimage:${thumbnail.jobId}:${thumbnail.index}`;if(mediaUrls.has(key)){image.src=mediaUrls.get(key);continue;}image.dataset.loading='true';readImageEvidence(capture,mediaItem,state).then(blob=>{rememberMediaBlob(key,blob);if(!image.isConnected)return;const url=URL.createObjectURL(blob);mediaUrls.set(key,url);image.src=url;}).catch(()=>{image.alt='图文预览已过期，请打开原图文核对';}).finally(()=>{image.dataset.loading='false';});}}
 function showModal(title,html){
@@ -542,7 +630,7 @@ async function prepareShareBatch(captureId,chosen=null){
     if(!chosen&&evidence.length&&(!brief?.trainingFeatures||brief.evidenceSignature!==signature)){
       try{
         const input=buildKnowledgeImportInput(state,capture);
-        const overview=await askAI('source-brief',buildSourceBriefInput(input),r=>validateSourceBrief(r,input.evidence),{repair:false});
+        const overview=await askAI('source-brief',buildSourceBriefInput(input),r=>reviewSourceBrief(r,input.evidence),{repair:false});
         if(overview.status==='ok')brief=overview.brief;
         else warnings.push(overview.question);
       }catch(error){warnings.push('简介和标签暂未生成，可手动确认当前资料。');}
@@ -681,8 +769,21 @@ function activityReviewFeedback(form,message,field=''){
 }
 document.addEventListener('change',e=>{if(e.target.dataset.assistantSelect){const id=e.target.dataset.assistantSelect,activityId=e.target.dataset.activity;assistant?.selectAction(id,activityId,e.target.checked).then(()=>{render();document.querySelector(`[data-assistant-select="${id}"][data-activity="${activityId}"]`)?.focus({preventScroll:true});}).catch(error=>toast(error.message));}const form=e.target.closest('#scene-form');if(form)rememberAssistantScene(form);});
 document.addEventListener('input',e=>{const form=e.target.closest('#scene-form');if(form)rememberAssistantScene(form);});
-function fitAssistantComposer(){if(page!=='assistant')return;$('#app').style.setProperty('--assistant-height',`${window.visualViewport?.height||innerHeight}px`);const input=$('#assistant-input');if(input){input.style.height='26px';input.style.height=Math.min(130,input.scrollHeight)+'px';}}
+function fitAssistantComposer(){
+  if(page!=='assistant')return;
+  const viewport=window.visualViewport,root=$('#app');
+  // The keyboard and width can change before WebKit reports its new visual
+  // viewport. Keep the last known reader position across those two layouts.
+  const chat=root.querySelector('.assistant-messages[data-follow-latest]');
+  root.style.setProperty('--assistant-height',(viewport?.height||innerHeight)+'px');
+  root.toggleAttribute('data-compact-chat',(viewport?.height||innerHeight)<530);
+  root.style.setProperty('--assistant-top',Math.max(0,viewport?.offsetTop||0)+'px');
+  const input=$('#assistant-input');
+  if(input){input.style.height='26px';input.style.height=Math.min(130,input.scrollHeight)+'px';}
+  if(chat)chat.scrollTop=chat.scrollHeight;
+}
 window.visualViewport?.addEventListener('resize',fitAssistantComposer);
+window.visualViewport?.addEventListener('scroll',fitAssistantComposer);
 window.addEventListener('resize',fitAssistantComposer);
 document.addEventListener('input',event=>{const form=event.target.closest('#assistant-form');if(form){fitAssistantComposer();assistant?.draft(form.elements.text.value,Boolean(form.elements.web?.checked)).catch(e=>toast(e.message));}});
 document.addEventListener('change',event=>{const form=event.target.closest('#assistant-form');if(form)assistant?.draft(form.elements.text.value,Boolean(form.elements.web?.checked)).catch(e=>toast(e.message));});
@@ -873,7 +974,7 @@ function finishDialog(){
   const pending=p.items.filter(i=>i.status==='pending').length;
   const {only,videos,minutes}=followTotals(completed);
   const suggested=only&&videos.every(i=>i.actualMinutes!=null)?minutes:'';
-  showModal('保存训练',`${followFinishHTML(completed)}${pending?`<p class="small muted">${pending} 个未记录动作将记为跳过。</p>`:''}<form id="finish-form">${p.source==='free'?choiceGroup('actualPlace','实际场地（可选）',{'':'不填',...places},p.actualPlace||''): ''}<div class="field-row"><label>${videos.length?"整场分钟（含跟练）":"实际时长（分钟）"}<input name="actualMinutes" type="number" min="1" max="1440" step="1" value="${suggested}" placeholder="可选"></label><label>费力程度（1～10）<input name="effort" type="number" min="1" max="10" step="1" placeholder="可选"></label></div><label>整体感受（可选）<textarea name="feedback" rows="2" maxlength="4000"></textarea></label><details class="feedback-details" ${only?"hidden":""}><summary>组次与心得</summary>${completed.filter(i=>!i.followRecord).map(i=>`<div class="item-feedback"><label>${esc(activityName(i))} · 实际组次<input name="sets_${i.id}" value="${esc(setsText(i.actualSetDetails||[]))}" placeholder="${esc(i.prescription?.sets?`计划 ${i.prescription.sets} 组 × ${i.prescription.reps?`${i.prescription.reps} 次`:`${i.prescription.seconds||'?'} 秒`}，填实际完成，如 60kg×8、60kg×8`:'如 60kg×8、60kg×8 或 60秒')}"></label><label>心得<textarea name="item_${i.id}" maxlength="2000" placeholder="可选：这条会保存到本次记录"></textarea></label>${i.activityId?`<label class="checkbox-line"><input type="checkbox" name="pin_${i.id}"> 同时保存为这个动作的长期心得</label>`:''}</div>`).join('')}</details><button class="primary full" type="submit">保存这次训练 ${icon('check')}</button></form>`);
+  showModal('保存训练',`${followFinishHTML(completed)}${pending?`<p class="small muted">${pending} 个未记录动作将记为跳过。</p>`:''}<form id="finish-form">${p.source==='free'?choiceGroup('actualPlace','实际场地（可选）',{'':'不填',...places},p.actualPlace||''): ''}<div class="field-row"><label>${videos.length?"整场分钟（含跟练）":"实际时长（分钟）"}<input name="actualMinutes" type="number" min="1" max="1440" step="1" value="${suggested}" placeholder="可选"></label><label>费力程度（1～10）<input name="effort" type="number" min="1" max="10" step="1" placeholder="可选"></label></div><label>整体感受（可选）<textarea name="feedback" rows="2" maxlength="4000"></textarea></label>${trialFeedbackHTML(completed)}<details class="feedback-details" ${only?"hidden":""}><summary>组次与心得</summary>${completed.filter(i=>!i.followRecord).map(i=>`<div class="item-feedback"><label>${esc(activityName(i))} · 实际组次<input name="sets_${i.id}" value="${esc(setsText(i.actualSetDetails||[]))}" placeholder="${esc(i.prescription?.sets?`计划 ${i.prescription.sets} 组 × ${i.prescription.reps?`${i.prescription.reps} 次`:`${i.prescription.seconds||'?'} 秒`}，填实际完成，如 60kg×8、60kg×8`:'如 60kg×8、60kg×8 或 60秒')}"></label><label>心得<textarea name="item_${i.id}" maxlength="2000" placeholder="可选：这条会保存到本次记录"></textarea></label>${i.activityId?`<label class="checkbox-line"><input type="checkbox" name="pin_${i.id}"> 同时保存为这个动作的长期心得</label>`:''}</div>`).join('')}</details><button class="primary full" type="submit">保存这次训练 ${icon('check')}</button></form>`);
 }
 function knowledgeDialog(id){
   const k=state.knowledge.find(k=>k.id===id);
@@ -890,7 +991,7 @@ async function analyzeOutlinePart(button){
   if(!button.isConnected||!$('#sheet').open||!ensureAI())return;
   button.disabled=true;out.textContent='正在分析所选材料…';
   try{
-    const res=await askAI('source-brief',outlineSegmentInput(capture,row),x=>validateSourceBrief(x,row.items),{repair:false});
+    const res=await askAI('source-brief',outlineSegmentInput(capture,row),x=>reviewSourceBrief(x,row.items),{repair:false});
     if(!button.isConnected||!$('#sheet').open||!currentAccountMatches())return;
     if(sourceOutline(state.captures.find(c=>c.id===capture.id),knowledge)?.signature!==outline.signature)throw Error('来源已更新，请重新打开目录。');
     if(res.status==='ok')out.innerHTML=sourceBriefHTML(res.brief);
@@ -905,7 +1006,7 @@ function captureDialog(id){
     return;
   }
   // 新收藏：抖音 / 小红书 / B 站「复制链接」得到的整段文字直接粘进来，链接、平台和作者自动识别。
-  showModal('收藏一条分享',`<button class="primary full" type="button" data-action="paste-capture">${icon('link')} 一键粘贴刚复制的分享</button><form id="capture-form"><label>分享内容<textarea name="shareText" maxlength="8000" rows="5" placeholder="把抖音、小红书、B 站「复制链接」得到的整段文字粘贴在这里，不用自己挑出链接。也可以只写一段文字。"></textarea></label><p class="small muted" id="capture-detect">粘贴后这里会显示识别到的链接。</p><details><summary>我想怎么用 · 可跳过</summary><div class="intent-choices">${['学动作','以后跟练','记住观点','参考方案'].map(v=>`<label><input type="checkbox" name="savedFor" value="${v}">${v}</label>`).join('')}</div><label>作者或来源<input name="sourceTitle" maxlength="180" placeholder="不填会尽量从分享文字里认出来"></label><label>我为什么想收藏<textarea name="userNote" maxlength="1000" rows="2" placeholder="例如：想试试他的髋部训练思路。"></textarea></label></details><p class="helper left">原始分享先保存在本机。配置自动整理后先生成简介和检索词。以后可再提取观点、动作。勾选用途不会自动加入训练。</p><div class="capture-submit-actions"><button type="submit" class="primary">收藏并整理</button><button type="submit" class="secondary" value="follow" id="capture-follow" hidden>存为跟练</button><button type="submit" class="secondary" value="bookmark" id="capture-bookmark" hidden>只收藏</button></div></form>`);
+  showModal('收藏一条分享',`<button class="primary full" type="button" data-action="paste-capture">${icon('link')} 一键粘贴刚复制的分享</button><form id="capture-form" class="review-sheet"><label>分享内容<textarea name="shareText" maxlength="8000" rows="3" placeholder="把抖音、小红书、B 站「复制链接」得到的整段文字粘贴在这里，不用自己挑出链接。也可以只写一段文字。"></textarea></label><p class="small muted" id="capture-detect">粘贴后这里会显示识别到的链接。</p><label>下次什么时候想起它？（选填）<input type="text" name="trialWhen" maxlength="80" placeholder="例如，练背时回看划船第二段"></label><details><summary>我想怎么用 · 可跳过</summary><div class="intent-choices">${['学动作','以后跟练','记住观点','参考方案'].map(v=>`<label><input type="checkbox" name="savedFor" value="${v}">${v}</label>`).join('')}</div><label>作者或来源<input name="sourceTitle" maxlength="180" placeholder="不填会尽量从分享文字里认出来"></label><label>我为什么想收藏<textarea name="userNote" maxlength="1000" rows="2" placeholder="例如：想试试他的髋部训练思路。"></textarea></label></details><p class="helper left">只收藏或只存原文不会请求 AI。整理前会先保存原件。</p><div class="capture-submit-actions"><button type="submit" class="primary">收藏并整理</button><button type="submit" class="secondary" value="personal" id="capture-personal" hidden>只存原文</button><button type="submit" class="secondary" value="follow" id="capture-follow" hidden>存为跟练</button><button type="submit" class="secondary" value="bookmark" id="capture-bookmark" hidden>只收藏</button></div></form>`);
 }
 function manualVideoSummaryDialog(captureId){
   const capture=state.captures.find(c=>c.id===captureId),knowledge=capture&&state.knowledge.find(k=>k.id===capture.knowledgeId);
@@ -913,11 +1014,60 @@ function manualVideoSummaryDialog(captureId){
   const url=safeURL(capture.rawUrl);
   showModal('自己整理这条视频',`<p class="helper left">这条视频超过 30 分钟，自动视频理解已停止，不会调用模型分析视频。你可以只记下它是什么、想练什么；保存后会保留原视频链接，相关训练安排可提示你打开原视频。内容来自你的描述，不代表 AI 已核实视频。</p><p class="source-link-row">${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">打开原视频 ${icon('arrow')}</a>`:''}<button class="text-button" type="button" data-copy-video-url="${esc(capture.id)}">复制视频链接</button></p><form id="manual-video-summary-form" data-capture-id="${esc(capture.id)}"><label>卡片标题<input name="title" maxlength="120" value="${esc(knowledge.title||capture.sourceTitle||'')}" placeholder="例如：背部跟练视频"></label><label>内容类型<select name="contentType">${Object.entries(CONTENT_TYPES).map(([id,label])=>`<option value="${id}" ${(knowledge.contentType||capture.manualContentType||'follow_along')===id?'selected':''}>${label}</option>`).join('')}</select></label><label>我的总结<textarea name="summary" required minlength="8" maxlength="2000" rows="7" placeholder="例如：这是一个约 30 分钟的背部跟练视频，主要跟练划船和下拉动作。我打算练背时打开原视频跟练。">${esc(capture.manualSummary||'')}</textarea></label><label>主题关键词（可选）<input name="topics" maxlength="80" value="${esc((knowledge.topics||[]).join('、'))}" placeholder="例如：背部、跟练、划船"></label><label class="checkbox-line"><input type="checkbox" name="useInPlanning" ${!knowledge.manualSummary||knowledge.useInPlanning?'checked':''}>允许相关训练安排参考，并显示原视频入口</label><p class="small muted">视频文件不会保存到循动。勾选后这张个人总结会作为训练参考；动作选择仍按动作库、时间和当天状态生成。</p><button class="primary full" type="submit">保存我的总结 ${icon('check')}</button></form>`);
 }
+function updateCombinedShortcut(form,text){
+  let button=form.querySelector('[data-combined-input]');
+  if(!button){
+    button=document.createElement('button');
+    button.type='button';button.className='secondary full';
+    button.textContent='分开保存跟练、反馈或想学的内容';
+    button.dataset.combinedInput=form.id==='video-log'?'share':'shareText';
+    const field=form.elements.namedItem(button.dataset.combinedInput);
+    field.closest('label').after(button);
+  }
+  button.hidden=!combinedDraft(state,text);
+}
+function openCombined(text,id){
+  const d=combinedDraft(state,text,new Date(),id);
+  if(!d)return toast('请在同一条消息里提供一个视频链接和你的记录。');
+  const sheet=$('#sheet'),previous=sheet.open?[...sheet.childNodes]:[],oldClass=sheet.className;
+  showModal('分项核对',combinedForm(d,text));
+  const form=$('#combined-form');
+  if(previous.length){
+    const back=document.createElement('button');
+    back.type='button';back.className='text-button';back.textContent='返回原表单';
+    back.onclick=()=>{sheet.replaceChildren(...previous);sheet.className=oldClass;fitSheet();};
+    form.querySelector('details').after(back);
+  }
+  updateCombined(form,d);
+  form.addEventListener('change',()=>{updateCombined(form,d);fitSheet();});
+  form.addEventListener('submit',event=>{
+    event.preventDefault();event.stopPropagation();
+    if(!form.isConnected)return;
+    const data=new FormData(form),pick=Object.fromEntries(data);
+    for(const key of ['bookmark','practice','feedback','learn','repeat'])pick[key]=data.has(key);
+    try{
+      if(pick.practice&&pick.destination==='join'&&timer)throw Error('请先处理正在进行的计时。');
+      const result=applyCombined(state,d,pick);
+      if(!commit(s=>Object.assign(s,result.state)))return showFormError(form,$('#toast').textContent);
+      videoEditor=null;render();
+      const labels={bookmark:'收藏链接',practice:result.joined?'跟练已加入草稿，结束本场后计入':'已单独记录本次跟练',feedback:'我的反馈',learn:'我想学的'};
+      showModal('已保存选中内容',`<p>${result.choices.map(k=>labels[k]).join(' · ')}</p>
+        ${result.knowledgeId?`<button class="secondary full" data-open-knowledge="${esc(result.knowledgeId)}">查看资料与反馈</button>`:''}
+        <button class="primary full" data-action="close">完成</button>`);
+    }catch(e){
+      if(/再记一次/.test(e.message))form.querySelector('[data-repeat-video]').hidden=false;
+      showFormError(form,e.message);
+    }
+  });
+}
 // 粘贴框实时显示识别结果。
 function showCaptureDetection(){
   const form=$('#capture-form'),out=$('#capture-detect');if(!form||form.dataset.id||!out)return;
+  form.querySelector('[value=append]')?.remove();
+  updateCombinedShortcut(form,form.shareText.value);
   const r=splitSharedText(form.shareText.value);
   $('#capture-bookmark').hidden=!r.rawUrl;
+  $('#capture-personal').hidden=!!r.rawUrl||!form.shareText.value.trim();
   $('#capture-follow').hidden=!r.rawUrl;
   out.textContent=!form.shareText.value.trim()?'粘贴后这里会显示识别到的链接。':r.rawUrl?`✓ 识别到${capturePlatforms[r.platform]||''}链接：${r.rawUrl.replace(/^https?:\/\//,'').slice(0,48)}${r.creatorHint?` · 作者：${r.creatorHint}`:''}`:'没有识别到链接，会作为一段文字保存。';
 }
@@ -1010,7 +1160,7 @@ function analyzeCapture(captureId,{existingOnly=false,briefOnly=false}={}){
     let brief=capture.sourceBrief;
     if(!brief||brief.evidenceSignature!==evidenceSignature(input.evidence)||!validateSourceBrief({status:'ok',brief},input.evidence).ok){
       toast('第一步：生成简介与分类…');
-      const overview=await askAI('source-brief',buildSourceBriefInput(input),x=>validateSourceBrief(x,input.evidence),{repair:false});
+      const overview=await askAI('source-brief',buildSourceBriefInput(input),x=>reviewSourceBrief(x,input.evidence),{repair:false});
       if(overview.status==='clarify'){toast(overview.question);return;}
       brief=overview.brief;
       if(accountLocked||!currentAccountMatches())return;
@@ -1051,7 +1201,7 @@ function askKnowledge(question){
   const input=buildKnowledgeAskInput(state,question);
   if(!input.entries.length&&!input.summaries.length){answerDialog(question,{status:'empty',reason:input.totalEntries?'你的知识库里没有和这个问题相关的条目。可以换个说法，或者先收藏相关内容。':'知识库还是空的，先收藏一些内容吧。'});return;}
   if(!ensureAI())return;
-  withBusy(async()=>{const r=await askAI('knowledge-ask',input,x=>validateKnowledgeAnswer(x,input));answerDialog(question,r);});
+  withBusy(async()=>{const r=await askAI('knowledge-ask',input,x=>validateKnowledgeAnswer(x,input,{quoteFallback:true}));answerDialog(question,r);});
 }
 // 整理知识库：AI 按主题归纳成草稿，逐个主题确认后保存。
 function digestCorpus(){
@@ -1086,20 +1236,70 @@ function selfCheckStep(i){
   const t=SELF_CHECK_TASKS[i];showModal(t.title,selfCheckTaskForm(t,pendingSelfCheck.answers[t.id],i,SELF_CHECK_TASKS.length));
 }
 function observationDialog(){showModal('记一下身体状态',`<form id="observation-form"><label>现在的感受<textarea name="text" required maxlength="4000" placeholder="例如：昨天久坐比较多，今天颈部有些僵。写下时间、部位和哪些情况会加重。"></textarea></label><p class="helper left">保留你的原话，作为之后讨论的依据。持续或加重的不适需要专业评估。</p><button class="primary full" type="submit">保存随记 ${icon('check')}</button></form>`);}
-function sessionDialog(id){const s=state.sessions.find(x=>x.id===id);if(s)showModal(dateText(s.endedAt)+'的训练',`${sessionReviewHTML(s)}<div class="review-actions">${s.items.some(i=>i.status==='completed')?`<button class="primary full" data-repeat-session="${esc(s.id)}">${icon('play')} 再练一次（可增减动作）</button>`:''}${s.planSnapshot&&s.items.some(i=>i.status==='completed'&&i.activityId)?`<button class="secondary full" data-save-session-template="${esc(s.id)}">${icon('bookmark')} ${s.items.some(i=>i.followRecord)?"收藏动作（不含跟练）":"收藏这次训练，以后直接拿出来练"}</button>`:''}</div>`);}
+function sessionDialog(id){const s=state.sessions.find(x=>x.id===id);if(s)showModal(dateText(s.endedAt)+'的训练',`${sessionReviewHTML(s)}<div class="review-actions">${s.planSnapshot?.topicSnapshot&&s.items.some(i=>i.status==='completed'&&!i.followRecord)?`<button class="primary full" data-topic-performed="${esc(s.id)}">以后也这样排</button>`:''}${s.items.some(i=>i.status==='completed')?`<button class="primary full" data-repeat-session="${esc(s.id)}">${icon('play')} 再练一次（可增减动作）</button>`:''}${s.planSnapshot&&s.items.some(i=>i.status==='completed'&&!i.followRecord)?`<button class="secondary full" data-save-session-template="${esc(s.id)}">${icon('bookmark')} ${s.items.some(i=>i.followRecord)?"收藏动作（不含跟练）":"收藏这次训练，以后直接拿出来练"}</button>`:''}</div>`);}
 // 收藏训练：可以从还没开始的安排收藏，也可以从练完的记录收藏；名字可改。
+function openIdentityReview(sessionId,itemId){
+  const item=state.sessions.find(s=>s.id===sessionId)?.items.find(i=>i.id===itemId);
+  if(!item)return toast('记录已变化，请重新打开。');
+  const review={sessionId,itemId,name:item.customName,previous:item.activityMatch};
+  showModal('核对动作',identityForm(state,review));
+  const form=$('#identity-form'),field=name=>form.elements.namedItem(name);
+  field('search').addEventListener('input',()=>{
+    field('activityId').innerHTML=identityOptionsHTML(state,field('search').value);
+  });
+  field('kind').addEventListener('change',()=>{
+    const kind=field('kind').value;
+    form.querySelector('[data-match-search]').hidden=kind==='independent';
+    form.querySelector('[data-match-variant]').hidden=kind!=='variant';
+    form.querySelector('[data-confirm-match]').textContent=kind==='variant'?'另存变式并关联这条':'确认这条记录';
+    fitSheet();
+  });
+  const submit=decision=>{
+    try{
+      if(!commit(s=>reviewIdentity(s,review,decision)))return showFormError(form,$('#toast').textContent);
+      render();sessionDialog(sessionId);
+      toast(decision.kind==='undo'?'已撤销，保留原始记录。':'已核对，只更新这条记录的关联。');
+    }catch(error){showFormError(form,error.message);}
+  };
+  form.querySelector('[data-undo-match]')?.addEventListener('click',()=>submit({kind:'undo'}));
+  form.addEventListener('submit',event=>{
+    event.preventDefault();event.stopPropagation();
+    submit(Object.fromEntries(new FormData(form)));
+  });
+}
+let previewedTemplate=null;
 function templateDialog(from,id=''){
   const src=from==='session'?state.sessions.find(x=>x.id===id):state.draft;if(!src)return;
-  const request=from==='session'?src.planSnapshot.request:src.request;
-  const count=from==='session'?src.items.filter(i=>i.status==='completed').length:src.items.length;
-  showModal('收藏这套训练',`<form id="template-form" data-from="${from}" data-id="${esc(id)}"><label>名字<input name="name" required maxlength="60" value="${esc(defaultPlanName(request))}"></label><p class="helper left">保存 ${count} 个动作的顺序、组次安排和推荐理由${from==='session'?'（只收这次实际完成的动作）':''}。实际用过的重量不保存，下次按最近的记录参考。载入时会按当天的状态、器械重新检查。</p><button class="primary full" type="submit">收藏 ${icon('bookmark')}</button></form>`);
+  const preview=templatePreview(src,from),{entries,excluded,request}=preview;
+  const manual=entries.filter(e=>!e.item.activityId).length;
+  const summary=manual?'含 '+manual+' 个临时动作，载入时以自由训练清单打开。临时动作只记名称。':'载入时会重新检查当天的状态和器械。';
+  const missing=excluded.length?'<p class="notice">本次不收录 '+excluded.length+' 项</p><ul>'+excluded.map(x=>'<li>'+esc(x.name)+' · '+esc(x.reason)+'</li>').join('')+'</ul>':'';
+  previewedTemplate=JSON.stringify(preview);
+  const title=manual?'自由训练 · '+entries.length+' 项':defaultPlanName(request);
+  showModal('收藏这套训练',`<form id="template-form" data-from="${from}" data-id="${esc(id)}">
+    ${templatePicker(state)}
+    <label>名字<input name="name" required maxlength="60" value="${esc(title)}"></label>
+    <details><summary>将保存 ${entries.length} 项 · 查看顺序</summary>
+      <ol>${entries.map(e=>'<li>'+esc(e.name)+(e.item.activityId?'':' · 仅记名')+'</li>').join('')}</ol>
+    </details>
+    ${missing}<p class="helper left">${summary} 不带入实际重量和完成记录。</p>
+    <button class="primary full" type="submit" ${entries.length?'':'disabled'}>收藏 ${entries.length} 项 ${icon('bookmark')}</button>
+    ${from==='session'&&excluded.length?'<button class="secondary full" type="button" data-repeat-session="'+esc(id)+'">改为再练一次，保留全部完成项</button>':''}
+  </form>`);
+  if(entries.length)configurePicker($('#template-form'),state,from==='session'?templateFromSession(src,title):templateFromPlan(src,title));
 }
 function loadSavedPlan(id){
   if(state.draft){toast('请先完成或撤下当前安排，再载入收藏的训练。');return;}
   const block=abilityBlock(state.assessments);if(block){showModal('暂时无法安排',`<p>${esc(block)}</p><button class="secondary" data-nav="body">去看这条记录</button>`);return;}
 let r;try{r=loadTemplate(state,id,{readiness:request.readiness,userText:aiState.text.trim(),bodyToday:''});}catch(e){toast(e.message);return;}
   if(r.blocked){showModal('今天暂时不能用这套训练',`<p>${esc(r.reason)}</p><button class="secondary" data-action="close">知道了</button>`);return;}
-  if(commit(s=>s.draft=r.plan)){request=structuredClone(r.plan.request);render();window.scrollTo({top:0,behavior:'smooth'});toast(r.skipped.length?`已载入；今天略去了 ${r.skipped.length} 个不适合的动作。`:'已载入，可以调整或直接开始。');}
+  if(commit(s=>s.draft=r.plan)){
+    const recording=isFreeWorkout(r.plan);
+    if(!recording)request=structuredClone(r.plan.request);
+    render();window.scrollTo({top:0,behavior:'smooth'});
+    if(r.skipped.length)showModal('已载入 '+r.plan.items.length+' 项，略去 '+r.skipped.length+' 项','<ul>'+r.skipped.map(x=>'<li>'+esc(x.name)+' · '+esc(x.reason)+'</li>').join('')+'</ul><button class="primary full" data-action="close">查看已载入项目</button>');
+    else toast(recording?'已载入自由训练清单，按实际完成记录。':'已载入，可以调整或直接开始。');
+  }
 }
 function setDialog(id){const i=state.draft?.items.find(x=>x.id===id);if(i)showModal(activityName(i)+' · 本次记录',exerciseLogForm(i,state,{formId:'sheet-set-form'}));}
 // The active item advances to the next one that hasn't been recorded or skipped; past the end shows the wrap-up card.
@@ -1173,13 +1373,14 @@ function readRecordedSet(form){
   const unit=form.get('doseUnit'),value=number('quantity');
   return {reps:form.has('legacyReps')?number('legacyReps'):unit==='reps'?value:null,
     seconds:form.has('legacySeconds')?number('legacySeconds'):unit==='seconds'?value:null,
-    loadKg:number('loadKg'),loadBasis:form.get('loadBasis')||undefined,side:form.get('side')||undefined,feeling:form.get('feeling')};
+    phase:form.get('phase')||undefined,loadKg:number('loadKg'),loadBasis:form.get('loadBasis')||undefined,side:form.get('side')||undefined,feeling:form.get('feeling')};
 }
 function readSeriesInput(form){
   return {rows:[...form.querySelectorAll('[data-series-row]')].map(row=>{
     const fields=row.querySelectorAll('input,select');
     return {loadKg:fields[0].value,quantity:fields[1].value,unit:fields[2].value};
-  }),loadBasis:form.elements.namedItem('loadBasis').value,side:form.elements.namedItem('side').value,feeling:form.elements.namedItem('feeling')?.value||''};
+  }),phase:form.elements.namedItem('phase')?.value||'',
+    needsBasis:!form.elements.namedItem('loadBasis').value,loadBasis:form.elements.namedItem('loadBasis').value||'unknown',side:form.elements.namedItem('side').value,feeling:form.elements.namedItem('feeling')?.value||''};
 }
 function seriesHasValues(input){return input.rows.some(row=>row.loadKg!==''||row.quantity!=='')||Boolean(input.feeling);}
 function persistSeriesInput(form){
@@ -1260,7 +1461,7 @@ function recordSet(id,set,{inSheet=false}={}){
     Object.assign(current,setSummary([...(current.actualSetDetails||[]),{...set,...metadata}]));
     current.status='completed';
     delete current.studioDoneAt;
-    delete current.studioSetInput;
+    delete current.studioSetInput;delete current.studioDraftPhase;
     if(set.feeling==='discomfort')noteDiscomfort(s,current);
   });
   if(!ok)return false;
@@ -1383,6 +1584,28 @@ function rememberVideo(id,href){
     if(reminder)reminder.scrollIntoView({block:'nearest',behavior:'instant'});
   }catch{toast('无法保留返回提示，练完可从记录页补记。');}
 }
+function turnSlotPage(n,fromSelect=false){
+  const view=$('.topic-run'),p=state.draft,step=Number(view?.dataset.step);
+  if(!view||!p?.topicSnapshot||!Number.isInteger(n)||n<0||n*step>=p.items.filter(x=>x.topicSlot).length||!canLeaveAction()){
+    if(fromSelect&&view)view.querySelector('[data-slot-jump]').value=view.dataset.active;
+    return;
+  }
+  if(commit(s=>{s.draft.studioOpenId=null;rememberSlot(s.draft,n*step);})){
+    render();$('.topic-run')?.scrollIntoView({block:'nearest',behavior:'instant'});
+    ($('[data-slot-jump]')||$('[data-slot-page="'+n+'"]'))?.focus({preventScroll:true});
+  }
+}
+document.addEventListener('change',e=>{
+  if(e.target.matches('[data-slot-jump]'))turnSlotPage(Number(e.target.value),true);
+});
+window.addEventListener('resize',()=>{
+  const list=$('.topic-run');
+  if(!list||Number(list.dataset.step)===checklistRows()||state.draft?.studioOpenId||$('#sheet').open||
+     $('.topic-add[open]')||$('#app [data-set-form]')||document.activeElement?.matches('input,textarea,select'))return;
+  const here=document.activeElement?.dataset.checkSlot;
+  render();
+  if(here)for(const b of document.querySelectorAll('[data-check-slot]'))if(b.dataset.checkSlot===here)b.focus({preventScroll:true});
+});
 function studioInputs(){
   return [...document.querySelectorAll('#app [data-set-form]')].map(form=>{
     const fields=[...new FormData(form)];
@@ -1393,8 +1616,11 @@ function keepStudioInputs(plan,inputs){
   for(const input of inputs){
     const item=plan.items.find(i=>i.id===input.itemId);
     if(!item)continue;
-    if(input.dirty)item.studioSetInput=input.fields;
-    else delete item.studioSetInput;
+    if(input.dirty){
+      const {phase,...fields}=input.fields;
+      item.studioSetInput=fields;item.studioDraftPhase=phase||'';
+    }
+    else {delete item.studioSetInput;delete item.studioDraftPhase;}
   }
 }
 let videoEditor=null;
@@ -1547,6 +1773,7 @@ function currentFollowRequest(){
   return p?.request||{...request,userText:aiState.text||request.userText||''};
 }
 function refreshFollowAlong(){
+  const trial=$('#trial-slot');if(trial)trial.innerHTML=trialHTML(state,currentFollowRequest());
   const daily=$('#daily-slot');if(daily)daily.innerHTML=dailyHTML(state,currentFollowRequest());
   const slot=$('#follow-along-slot');
   if(slot)slot.innerHTML=state.draft?.startedAt?'':followAlongRecommendationsHTML(state,currentFollowRequest());
@@ -1569,6 +1796,21 @@ document.addEventListener('click',event=>{
 },true);
 document.addEventListener('click',e=>{
   const el=e.target.closest('button');if(!el||accountLocked)return;
+  if(el.dataset.focusVideo){
+    focusReview(el.dataset.focusVideo,{getState:()=>state,showModal,commit,render,toast,ensureAI,askAI,
+      active:()=>!accountLocked&&currentAccountMatches(),
+      previewURL:blob=>{clearClipPreview();clipPreviewURL=URL.createObjectURL(blob);return clipPreviewURL;}});
+    return;
+  }
+  if(el.dataset.focusRemove){
+    showModal('移除选段？','<p>只移除本次保存的画面观察。原链接和其他片段保留。</p><button class="primary" data-focus-confirm="'+esc(el.dataset.focusRemove)+'" data-parent="'+esc(el.dataset.parent)+'">确认移除这段</button>');
+    return;
+  }
+  if(el.dataset.focusConfirm){
+    try{if(commit(s=>removeFocusSegment(s,el.dataset.parent,el.dataset.focusConfirm))){$('#sheet').close();render();toast('已移除选段。');}}
+    catch(e){toast(e.message);}
+    return;
+  }
   if(el.dataset.sourceOutline){
     const capture=state.captures.find(c=>c.id===el.dataset.sourceOutline);
     const k=state.knowledge.find(k=>k.id===capture?.knowledgeId);
@@ -1614,8 +1856,65 @@ document.addEventListener('click',e=>{
     }catch(error){toast(error.message);}
     return;
   }
-  if(el.dataset.openKnowledge){openKnowledge(el.dataset.openKnowledge);return;}
+  if(el.dataset.openKnowledge){if(el.closest('#sheet'))$('#sheet').close();openKnowledge(el.dataset.openKnowledge);return;}
   if(el.dataset.action==='knowledge-back'){backToKnowledge();return;}
+  if(el.dataset.trialDo){
+    const box=el.closest('.trial-cue').dataset,action=el.dataset.trialDo;
+    if(action==='detail'){
+      if(canLeaveAction()&&state.knowledge.some(k=>k.id===box.cueKnowledge))openKnowledge(box.cueKnowledge);
+      return;
+    }
+    if(action==='try'&&!canLeaveAction())return;
+    const prior={knowledgeId:box.cueKnowledge,ideaId:box.cueIdea,planId:box.cuePlan||null,activityId:box.cueAction||null,date:Number(box.cueDate),place:box.cuePlace};
+    const req=currentFollowRequest();
+    try{
+      if(!commit(s=>applyTrial(s,prior,req,action)))return;
+      if(action==='try'){render();focusStudioCard();toast('已放到自由训练，记下实际完成的组次后才算练过。');}
+      else{
+        el.closest('.trial-cue').remove();
+        toast(action==='later'?'7 天后再提示。':'已停止本项提示，资料仍可回看。');
+      }
+    }catch(e){toast(e.message);}
+    return;
+  }
+  if(el.dataset.topicPerformed){topicsUI.performed(el.dataset.topicPerformed);return;}
+  if(el.dataset.quickTopic){topicsUI.detail(el.dataset.quickTopic);return;}
+  if(el.hasAttribute('data-use-routine')){
+    chooseRoutine(el.dataset.useRoutine||null,{getState:()=>state,getRequest:currentFollowRequest,showModal,commit,render,navigate,toast});
+    return;
+  }
+  if(el.dataset.startList){topicsUI.quickStart(el.dataset.startList);return;}
+  if(el.hasAttribute('data-slot-page')){turnSlotPage(Number(el.dataset.slotPage));return;}
+  if(el.dataset.checkSlot){
+    if(!canLeaveAction())return;
+    try{if(commit(s=>{
+      checkSlot(s.draft,el.dataset.checkSlot,s.profile,s.assessments);
+      rememberSlot(s.draft,s.draft.items.filter(i=>i.topicSlot).findIndex(i=>i.id===el.dataset.checkSlot));
+    })){
+      const id=el.dataset.checkSlot;render();
+      for(const b of document.querySelectorAll('.topic-run [data-check-slot]'))if(b.dataset.checkSlot===id)b.focus({preventScroll:true});
+    }}
+    catch(e){toast(e.message);}
+    return;
+  }
+  if(el.hasAttribute('data-all-specialties')){topicsUI.index();return;}
+  if(el.hasAttribute('data-new-topic')){topicsUI.create();return;}
+  if(el.dataset.memory){memories.detail(el.dataset.memory);return;}
+  if(el.hasAttribute('data-issues')){corrections.history();return;}
+  if(el.dataset.issueAt){corrections.edit({location:el.dataset.issueAt,knowledgeId:el.dataset.issueSource||null});return;}
+  if(el.dataset.reviewDismiss){
+    if(!currentAccountMatches()||accountLocked||storageError)return;
+    try{changeReminder(localStorage,activeStoreKey,'done',el.dataset.reviewDismiss);refreshReviewHint();}
+    catch{toast('本机未能记住这次选择。');}
+    return;
+  }
+  if(el.dataset.trendKey){trends.detail(el.dataset.trendKey,el.dataset.trendQuery,new Date(el.dataset.trendAt));return;}
+  if(el.dataset.topicOffer){topicsUI.offer(el.dataset.topicOffer);return;}
+  if(el.dataset.trialCard){
+    try{showModal('留到下次',trialForm(state,el.dataset.trialCard,el.dataset.idea));}
+    catch(error){toast(error.message);}
+    return;
+  }
   if(el.dataset.feedbackOpen){showModal('我的实践与反馈',sourceFeedbackHTML(state,el.dataset.feedbackOpen));return;}
   if(el.dataset.feedbackNew){showModal('写一次实践反馈',feedbackFormHTML(el.dataset.feedbackNew));return;}
   if(el.dataset.feedbackEdit){const x=state.sourceFeedback?.find(x=>x.id===el.dataset.feedbackEdit);if(x)showModal('编辑实践反馈',feedbackFormHTML(x.knowledgeId,x));return;}
@@ -1651,7 +1950,7 @@ document.addEventListener('click',e=>{
     }else if(type==='omni'){
       const item=capture.videoEvidence?.find(x=>x.id===el.dataset.sourceId);if(!item)return toast('找不到这个片段。');
       segment={id:item.id,kind:'video_frame',omni:true,startMs:item.startMs,endMs:item.endMs,thumbnail:item.thumbnail||null,description:item.text};
-    }else segment=capture.actionSegments?.find(x=>x.id===el.dataset.sourceId);
+    }else segment=capture.actionSegments?.find(x=>x.id===el.dataset.sourceId)||capture.focusSegments?.find(x=>x.id===el.dataset.sourceId);
     if(!segment)return toast('找不到这个来源片段。');
     openManualActivityReview({knowledgeId:capture.knowledgeId,captureId:capture.id,actionSegment:segment});return;
   }
@@ -1667,6 +1966,8 @@ document.addEventListener('click',e=>{
       if(commit(s=>{
         const plan=s.draft;if(plan?.studioVersion!==1)throw Error('请先进入新版记录台。');
         keepStudioInputs(plan,inputs);
+        const slot=plan.items.filter(i=>i.topicSlot).findIndex(i=>i.id===el.dataset.studioOpen);
+        if(plan.topicSnapshot&&slot>=0)rememberSlot(plan,slot);
         toggleStudioItem(plan,el.dataset.studioOpen);
       })){render();if(state.draft.studioOpenId)focusStudioCard();}
     }catch(error){toast(error.message);}
@@ -1686,12 +1987,17 @@ document.addEventListener('click',e=>{
   if(el.hasAttribute('data-series-add')||el.hasAttribute('data-series-remove')){
     try{changeSeriesRows(el.closest('form'),el.hasAttribute('data-series-remove')?Number(el.dataset.seriesRemove):null);}catch(error){toast(error.message);}return;
   }
+  if(el.dataset.restoreTemp){
+    if(state.draft?.studioVersion!==1||!canLeaveAction())return;
+    try{if(commit(s=>restoreTemporary(s.draft,s,el.dataset.restoreTemp))){render();focusStudioCard();}}catch(error){toast(error.message);}
+    return;
+  }
   if(el.dataset.reuseSet||el.dataset.reusePrevious){
     const itemId=el.dataset.reuseSet||el.dataset.reusePrevious;
     const item=state.draft?.items.find(row=>row.id===itemId);
     const form=document.querySelector(`[data-item="${CSS.escape(itemId)}"][data-set-form],[data-item="${CSS.escape(itemId)}"][data-series-form]`);
     if(!item||!form){toast('请先打开这个动作的记录表单。');return;}
-    const latest=el.dataset.reusePrevious?[...state.sessions].sort((a,b)=>new Date(b.endedAt)-new Date(a.endedAt)).flatMap(session=>session.items.filter(row=>row.activityId===item.activityId&&row.status==='completed')).find(row=>row.actualSetDetails?.length):item;
+    const latest=el.dataset.reusePrevious?previousExercise(state,item):item;
     const set=latest?.actualSetDetails?.[Number(el.dataset.index)];
     if(!set)return;
     if(set.studioBatchId||item.studioSeries){
@@ -1707,7 +2013,8 @@ document.addEventListener('click',e=>{
     }
     const weight=form.elements.namedItem('loadKg'),basis=form.elements.namedItem('loadBasis'),side=form.elements.namedItem('side');
     if(weight)weight.value=set.loadKg??'';
-    if(basis)basis.value=set.loadBasis||'unknown';
+    if(basis)basis.value=set.loadBasis||'';
+    const phase=form.elements.namedItem('phase');if(phase)phase.value=set.phase||'';
     if(side)side.value=set.side||'';
     const unit=set.seconds!=null&&set.reps==null?'seconds':'reps';
     const radio=form.querySelector(`[name="doseUnit"][value="${unit}"]`);
@@ -1734,11 +2041,12 @@ document.addEventListener('click',e=>{
       if(!form&&ordinary&&el.dataset.kind){
         const fields=new FormData(ordinary),set=readRecordedSet(fields);
         input.rows[0]={loadKg:fields.get('loadKg')||'',quantity:fields.get('quantity')||'',unit:fields.get('doseUnit')||'reps'};
+        input.phase=set.phase||'';input.needsBasis=!set.loadBasis;
         input.loadBasis=set.loadBasis||'unknown';input.side=set.side||'';input.feeling=set.feeling||'';
       }
       if(commit(s=>{
         setStudioSeries(s.draft,itemId,el.dataset.kind);
-        if(el.dataset.kind){const current=s.draft.items.find(item=>item.id===itemId);current.studioSeriesInput=input;delete current.studioSetInput;}
+        if(el.dataset.kind){const current=s.draft.items.find(item=>item.id===itemId);current.studioSeriesInput=input;delete current.studioSetInput;delete current.studioDraftPhase;}
       })){if(el.dataset.kind||form)render();else repaintTrainingAddition();}
     }catch(error){toast(error.message);}
     return;
@@ -1782,6 +2090,15 @@ document.addEventListener('click',e=>{
   if(el.dataset.assistantSceneRefresh){const id=el.dataset.assistantSceneRefresh,target=pendingAssistantScene?.target;assistant?.saveSceneReview(id,null).then(()=>openAssistantScene(id,target)).catch(e=>toast(e.message));return;}
   if(el.dataset.assistantScene){openAssistantScene(el.dataset.assistantScene);return;}
   if(el.dataset.assistantAdjust){assistant?.focusActions(el.dataset.assistantAdjust).then(()=>{const input=$('#assistant-input');input.placeholder='例如：第二个换成站着做的，其余保留';input.focus();}).catch(e=>toast(e.message));return;}
+  if(el.hasAttribute('data-assistant-retry')){
+    if(accountLocked||page!=='assistant'||assistant||!assistantState.error)return;
+    const context=assistantState.retryContext||{};
+    assistantState={thread:null,busy:false};render();
+    initAssistant(context).then(()=>{
+      if(page==='assistant'&&context.kind&&!accountLocked)return assistant?.openContext(context);
+    }).catch(e=>toast(e.message));
+    return;
+  }
   if(el.hasAttribute('data-assistant-back')){
     const context=assistantState.thread?.context;
     const from=assistantReturn||(context?.kind==='knowledge_card'?{page:'knowledge',knowledgeId:context.knowledgeId}:{page:'library'});
@@ -1844,7 +2161,17 @@ document.addEventListener('click',e=>{
   if(el.dataset.personal){filters={search:'',category:'all',system:'all',place:'all',group:'all',phase:'all',region:'all',personal:el.dataset.personal,visibleCount:LIBRARY_PAGE_SIZE,showList:false};render();return;}
   if(el.dataset.nav){navigate(el.dataset.nav);return;}
   if(el.dataset.detail){detail(el.dataset.detail);return;}
-  if(el.dataset.session){sessionDialog(el.dataset.session);return;}
+  if(el.dataset.matchSession){openIdentityReview(el.dataset.matchSession,el.dataset.matchItem);return;}
+  if(el.dataset.combinedMessage){
+    const messages=assistantState.thread?.messages||[],n=messages.findIndex(m=>m.id===el.dataset.combinedMessage);
+    if(n>0&&messages[n].intent==='combined'&&messages[n-1].role==='user')openCombined(messages[n-1].text,messages[n].id);
+    return;
+  }
+  if(el.dataset.combinedInput){openCombined(el.form.elements.namedItem(el.dataset.combinedInput).value);return;}
+  if(el.dataset.session){
+    if(!state.sessions.some(x=>x.id===el.dataset.session)){toast('原训练已移除。');return;}
+    sessionDialog(el.dataset.session);return;
+  }
   if(el.dataset.editSession){
     const session=state.sessions.find(s=>s.id===el.dataset.editSession);
     if(session){showModal('修改训练记录',sessionEditForm(session));$('#sheet').scrollTop=0;}
@@ -1868,7 +2195,7 @@ document.addEventListener('click',e=>{
   if(el.dataset.action==='default-equipment'){
     delete request.equipment;returnToPlanner();return;
   }
-  if(el.hasAttribute('data-region')){const expanded=$('#region-more')?.open;const id=el.dataset.region;const selected=new Set(request.targetRegions||[]);if(id==='all')selected.clear();else if(selected.has(id))selected.delete(id);else selected.add(id);request.targetRegions=[...selected];render();if(expanded&&$('#region-more'))$('#region-more').open=true;return;}
+  if(el.hasAttribute('data-region')){const expanded=$('#region-more')?.open;const id=el.dataset.region;const selected=new Set(request.targetRegions||[]);if(id==='all')selected.clear();else if(selected.has(id))selected.delete(id);else selected.add(id);request.targetRegions=[...selected];render();if(expanded&&$('#region-more'))$('#region-more').open=true;$('#trial-slot .trial-cue')?.scrollIntoView({block:'nearest'});return;}
   if(el.dataset.category){filters.category=el.dataset.category;filters.visibleCount=LIBRARY_PAGE_SIZE;render();return;}
   if(el.dataset.system){filters.system=el.dataset.system;filters.visibleCount=LIBRARY_PAGE_SIZE;render();return;}
   if(el.dataset.knowledgeFilter){knowledgeFilter=el.dataset.knowledgeFilter;render();return;}
@@ -1877,8 +2204,9 @@ document.addEventListener('click',e=>{
   if(el.hasAttribute('data-knowledge-topic')){knowledgeTopic=el.dataset.knowledgeTopic;if(knowledgeDetailId)backToKnowledge();else render();return;}
   if(el.dataset.saveSessionTemplate){templateDialog('session',el.dataset.saveSessionTemplate);return;}
   if(el.dataset.loadTemplate){loadSavedPlan(el.dataset.loadTemplate);return;}
+  if(el.dataset.templateVersions){templateHistory(el.dataset.templateVersions,{getState:()=>state,commit,render,showModal,toast});return;}
   if(el.dataset.renameTemplate){const t=(state.savedPlans||[]).find(x=>x.id===el.dataset.renameTemplate);if(t)showModal('重命名',`<form id="template-rename-form" data-id="${esc(t.id)}"><label>名字<input name="name" required maxlength="60" value="${esc(t.name)}"></label><button class="primary full" type="submit">保存</button></form>`);return;}
-  if(el.dataset.deleteTemplate){showModal('删除这套收藏？','<p>只删除收藏，已有的训练记录不受影响。</p><button class="primary" data-action="confirm-template-delete" data-id="'+esc(el.dataset.deleteTemplate)+'">删除</button>');return;}
+  if(el.dataset.deleteTemplate){showModal('删除这套收藏？','<p>这套方案的所有版本都会删除，原训练记录保留。</p><button class="primary" data-action="confirm-template-delete" data-id="'+esc(el.dataset.deleteTemplate)+'">删除</button>');return;}
   if(el.dataset.deleteUse){const id=el.dataset.deleteUse,act=el.dataset.activity;if(commit(s=>deleteUse(s,id))){detail(act);toast('已删除这条用途备注。');}return;}
   if(el.dataset.deleteTopic){showModal('删除这张主题总结？','<p>只删除总结，原始知识条目不受影响；下次整理时可能重新生成。</p><button class="primary" data-action="confirm-topic-delete" data-id="'+esc(el.dataset.deleteTopic)+'">删除</button>');return;}
   if(el.matches('[data-scene-pool-start],[data-scene-search-start]')){
@@ -1889,6 +2217,7 @@ document.addEventListener('click',e=>{
   }
   if(el.dataset.jump){
     const target=document.getElementById(el.dataset.jump);
+    if(target?.closest('.personal-group'))target.closest('.personal-group').open=true;
     if(target?.closest('.follow-supporting'))target.closest('.follow-supporting').open=true;
     if(target?.id==='knowledge-practice')for(const group of target.querySelectorAll('.video-action-segments'))group.open=true;
     target?.scrollIntoView({block:'start'});return;
@@ -1920,7 +2249,7 @@ document.addEventListener('click',e=>{
   if(el.dataset.archiveActivity){const id=el.dataset.archiveActivity,p=(state.personalActivities||[]).find(x=>x.id===id);if(p&&commit(s=>archivePersonalActivity(s,id,p.status!=='archived'))){render();detail(id);toast(p.status==='archived'?'已恢复。':'已归档，不再出现在动作库和安排里。');}return;}
   if(el.dataset.deleteActivity){showModal('删除这个动作？','<p>只能删除还没有被训练记录、心得、收藏或用途备注用过的动作；用过的请改为归档。</p><button class="primary" data-action="confirm-activity-delete" data-id="'+esc(el.dataset.deleteActivity)+'">删除</button>');return;}
   if(el.dataset.extractActivities){const id=el.dataset.extractActivities,capture=(state.captures||[]).find(c=>c.knowledgeId===id);if(capture)extractActivities({capture,knowledgeId:id});else toast('这条知识没有原始内容可以提取。');return;}
-  if(el.dataset.extractActionSegment){const knowledgeId=el.dataset.extractActionSegment,capture=(state.captures||[]).find(c=>c.knowledgeId===knowledgeId),segment=capture?.actionSegments?.find(x=>x.id===el.dataset.segmentId);if(!capture||!segment)return toast('找不到这个视频动作片段。');const scoped={...capture,shareText:'',transcript:null,videoEvidence:segment.evidence.map(e=>({kind:e.kind,text:e.quote,startMs:e.startMs,endMs:e.endMs,evidenceSource:e.evidenceSource||'parser'}))};extractActivities({capture:scoped,knowledgeId,actionSegment:segment,captureId:capture.id});return;}
+  if(el.dataset.extractActionSegment){const knowledgeId=el.dataset.extractActionSegment,capture=(state.captures||[]).find(c=>c.knowledgeId===knowledgeId),segment=capture?.actionSegments?.find(x=>x.id===el.dataset.segmentId)||capture?.focusSegments?.find(x=>x.id===el.dataset.segmentId);if(!capture||!segment)return toast('找不到这个视频动作片段。');const scoped={platform:capture.platform,shareText:'',transcript:null,videoEvidence:segment.evidence.map(e=>({kind:e.kind,text:e.quote,startMs:e.startMs,endMs:e.endMs,evidenceSource:e.evidenceSource||'parser'}))};extractActivities({capture:scoped,knowledgeId,actionSegment:segment,captureId:capture.id});return;}
   if(el.dataset.extractOmniSegment){const knowledgeId=el.dataset.extractOmniSegment,capture=(state.captures||[]).find(c=>c.knowledgeId===knowledgeId),item=capture?.videoEvidence?.find(x=>x.id===el.dataset.evidenceId);if(!capture||!item)return toast('找不到这个 Omni 视频片段。');const evidence={kind:item.kind,text:item.text,startMs:item.startMs,endMs:item.endMs,evidenceSource:item.evidenceSource||'workflow_model'},segment={id:item.id,startMs:item.startMs,endMs:item.endMs,description:item.text,omni:true,thumbnail:item.thumbnail||null,frameAtMs:item.frameAtMs??null,frameStatus:item.frameStatus||null,evidence:[{kind:evidence.kind,quote:evidence.text,startMs:evidence.startMs,endMs:evidence.endMs,evidenceSource:evidence.evidenceSource}]};const scoped={...capture,shareText:'',transcript:null,videoEvidence:[evidence],imageEvidence:[]};extractActivities({capture:scoped,knowledgeId,actionSegment:segment,captureId:capture.id});return;}
   if(el.dataset.ingestTest){const id=el.dataset.ingestTest,form=$('#ingest-settings-form'),out=document.querySelector(`[data-ingest-result="${id}"]`),base=allowedIngestBase(form?.[`${id}_base`]?.value);
     if(!base){out.textContent='地址格式不对';return;}out.textContent='正在测试…';
@@ -1995,13 +2324,23 @@ document.addEventListener('click',e=>{
     case 'self-check-prev':if(pendingSelfCheck)selfCheckStep(Math.max(0,pendingSelfCheck.index-1));break;
     case 'ability-retry':showModal('整理身体与能力情况',abilityIntakeForm(pendingAbility||{}));break;
     case 'confirm-ability-delete':{const id=el.dataset.id;if(commit(s=>{s.assessments=s.assessments.filter(a=>a.id!==id);const used=new Set(s.assessments.flatMap(a=>a.evidenceIds||[]));s.abilityEvidence=(s.abilityEvidence||[]).filter(e=>used.has(e.id));})){$('#sheet').close();render();toast('已删除这条观察。');}break;}
-    case 'confirm-knowledge-delete':{const id=el.dataset.id;if(commit(s=>deleteKnowledge(s,id))){$('#sheet').close();if(knowledgeDetailId===id)backToKnowledge();else render();toast('已删除这条知识。');}break;}
+    case 'confirm-knowledge-delete':{const id=el.dataset.id;const topic=state.specialties.find(t=>t.sources.some(x=>x.knowledgeId===id));if(topic){topicsUI.detail(topic.id);toast("这条资料仍在专项中，请先移除关联。");break;}if(commit(s=>deleteKnowledge(s,id))){$('#sheet').close();if(knowledgeDetailId===id)backToKnowledge();else render();toast('已删除这条知识。');}break;}
     case 'save-template':if(state.draft)templateDialog('draft');break;
     case 'confirm-template-delete':{const id=el.dataset.id;if(commit(s=>deleteTemplate(s,id))){$('#sheet').close();render();toast('已删除这套收藏。');}break;}
     case 'confirm-method-delete':{const id=el.dataset.id;if(commit(s=>deleteMethodCard(s,id))){$('#sheet').close();render();toast('已删除这张方法卡。');}break;}
+    case 'memories':memories.index();break;
+    case 'trends':trends.index();break;
+    case 'plan-changes':if(!aiState.busy)showPlanChanges({getState:()=>state,showModal,commit,toast,render});break;
+    case 'month-review':{
+      if(storageError||!currentAccountMatches()){toast('请先核对当前资料分区。');break;}
+      openReviewExport({getState:()=>state,commit,showModal,render,toast,getContext:()=>({
+        key:activeStoreKey,guest:!accountScope,name:accountScope?.displayName,sync:cloudSyncStatus,
+        available:!accountLocked&&!storageError&&currentAccountMatches()
+      })});break;
+    }
     case 'import':importDialog();break;
     case 'manual-log':manualLogDialog();break;
-    case 'start':{const reason=scenePlanStartReason(state,state.draft)||checkPlanStart(state.draft,state.profile)||abilityBlock(state.assessments);if(reason){toast(reason);break;}if(commit(s=>{s.draft.startedAt=new Date().toISOString();s.draft.cursor=0;}))renderTrainingStep();break;}
+    case 'start':{const reason=routineStartReason(state,state.draft)||scenePlanStartReason(state,state.draft)||checkPlanStart(state.draft,state.profile)||abilityBlock(state.assessments);if(reason){toast(reason);break;}if(commit(s=>{s.draft.startedAt=new Date().toISOString();s.draft.cursor=0;}))renderTrainingStep();break;}
     case 'discard':{
       const active=Boolean(state.draft?.startedAt);
       const hasRecords=active&&state.draft.items.some(item=>item.status==='completed');
@@ -2110,6 +2449,9 @@ document.addEventListener('input',e=>{
   if(e.target.id==='run-add-search'&&canAddTrainingItem(state.draft))$('#run-add-results').innerHTML=trainingAddResults(state,e.target.value);
 });
 document.addEventListener('input',e=>{if(!e.target.closest?.('#ingest-settings-form'))return;const notice=$('#ingest-settings-form [data-ingest-settings-error]');if(notice){notice.hidden=true;notice.textContent='';}});
+document.addEventListener('input',event=>{
+  if(event.target.matches('#video-log [name="share"]')&&!videoEditor?.edit)updateCombinedShortcut(event.target.form,event.target.value);
+});
 document.addEventListener('submit',async e=>{
   e.preventDefault();const form=e.target,f=new FormData(form);
   if(form.id==='assistant-scene-target-form'){const value=String(f.get('target')||''),target=value.startsWith('scene:')?{sceneId:value.slice(6)}:value.startsWith('template:')?{templateKey:value.slice(9)}:value==='custom'?{name:String(f.get('newName')||'').trim(),place:String(f.get('newPlace')||'home')}:null;if(!target||target.name===''){toast('请选择场景或填写自定义名称。');return;}openAssistantScene(form.dataset.message,target);return;}
@@ -2203,6 +2545,13 @@ document.addEventListener('submit',async e=>{
     if(form.id==='ability-confirm-form'){const drafts=readAbilityConfirm(f);if(!drafts.length){pendingAbility=null;$('#sheet').close();toast('没有勾选任何条目，什么也没保存。');return;}
       const {evidence,assessments}=abilityRecords(drafts,pendingAbility);ok=commit(s=>{s.abilityEvidence=[...(s.abilityEvidence||[]),evidence];s.assessments.push(...assessments);});
       if(ok){pendingAbility=null;$('#sheet').close();render();toast(`已保存 ${assessments.length} 条观察。`);}return;}
+    if(form.id==='trial-form'){
+      const input={...Object.fromEntries(f),id:form.dataset.idea};
+      if(commit(s=>saveTrialIdea(s,form.dataset.knowledge,input))){
+        $('#sheet').close();render();toast('已保存用途，未改动训练。');
+      }
+      return;
+    }
     if(form.id==='capture-form'){
       const input={rawUrl:f.get('rawUrl'),sourceTitle:f.get('sourceTitle'),shareText:f.get('shareText'),userNote:f.get('userNote')};
       const oldId=form.dataset.id;
@@ -2212,21 +2561,39 @@ document.addEventListener('submit',async e=>{
         const draft=captureEntry(input,{...state,captures:state.captures.filter(c=>c.id!==oldId)}).capture;
         ok=commit(s=>{const c=s.captures.find(c=>c.id===oldId);if(c.shareText!==draft.shareText){c.shareTextHistory=[...(c.shareTextHistory||[]),{text:c.shareText,changedAt:new Date().toISOString()}];c.sourceBrief=null;c.cardDraft=null;}Object.assign(c,{shareText:draft.shareText,userNote:draft.userNote,sourceTitle:draft.sourceTitle,updatedAt:new Date().toISOString()});const k=s.knowledge.find(k=>k.id===c.knowledgeId);if(k?.linkOnly&&c.userNote!==old.userNote)Object.assign(k,{text:c.userNote,updatedAt:c.updatedAt});if(k&&k.status==='inbox')Object.assign(k,{title:c.resolvedSource?.title||c.sourceTitle||capturePlatforms[c.platform]+' 分享',sourceTitle:c.resolvedSource?.creatorName||c.sourceTitle||capturePlatforms[c.platform],text:c.transcript?.text?'视频已转成文字，等待 AI 整理成知识卡。':c.shareText?'等待 AI 根据你提供的文字整理。':'已保存链接，待补充文案、字幕或截图中的文字。',updatedAt:new Date().toISOString()});});
       }else{
+        const trigger=String(f.get('trialWhen')||'').trim(),note=String(input.userNote||'').trim();
+        if(e.submitter?.value==='personal'){
+          let id;
+          if(commit(s=>{id=savePersonalText(s,{raw:input.shareText,trigger,note,title:input.sourceTitle}).id;})){
+            $('#sheet').close();openKnowledge(id);toast('已保留原文，未调用 AI。');
+          }
+          return;
+        }
         const parsed=splitSharedText(input.shareText),url=canonicalCaptureURL(parsed.rawUrl);
         const duplicate=url&&state.captures.find(c=>(c.canonicalUrl||canonicalCaptureURL(c.rawUrl))===url);
         if(duplicate){
-          if(input.userNote?.trim()||f.getAll('savedFor').length){
-            $('#capture-detect').textContent='已经收藏这条链接。可在原收藏中补充备注，当前输入尚未保存。';
+          if(trigger||note||f.getAll('savedFor').length){
+            if(e.submitter?.value!=='append'){
+              const hint=$('#capture-detect');
+              hint.textContent='这是已有的收藏。保留原件和旧备注，只补充本次用途。';
+              if(!form.querySelector('[value=append]'))hint.insertAdjacentHTML('afterend','<button type="submit" class="secondary" value="append">确认补充到原收藏</button>');
+              hint.scrollIntoView({block:'nearest'});return;
+            }
+            if(commit(s=>addCaptureReason(s,duplicate.id,{trigger,note,uses:f.getAll('savedFor')}))){
+              $('#sheet').close();openKnowledge(duplicate.knowledgeId);toast('已补充用途。');
+            }
             return;
           }
           $('#sheet').close();openKnowledge(duplicate.knowledgeId);toast('这条链接已经收藏过，已打开原记录。');return;
         }
+        if(e.submitter?.value==='append')throw Error('来源有变化，请重新确认。');
         const created=captureEntry(input,state),asVideo=e.submitter?.value==='follow',bookmark=asVideo||e.submitter?.value==='bookmark';
         ok=commit(s=>{
           const aims=f.getAll('savedFor');
           if(aims.length)created.capture.savedFor=aims;
           s.captures.push(created.capture);s.knowledge.push(created.knowledge);
           if(bookmark)saveLinkBookmark(s,created.capture.id);
+          if(trigger)saveTrialIdea(s,created.knowledge.id,{trigger,text:note.length<=500?note:trigger});
         });
         if(bookmark&&ok){
           $('#sheet').close();
@@ -2378,6 +2745,10 @@ document.addEventListener('submit',async e=>{
         if(trainingClip&&f.get('linkTrainingClip')){
           const target=clipLinkTarget(s,trainingClip),activity=saved.length===1&&(activityById(saved[0])||s.personalActivities.find(a=>a.id===saved[0]));
           if(!target||!activity)throw Error('请选择一个动作，且训练记录仍需等待关联。');
+          if(target.temporaryActivityId){
+            target.originalTemporaryId=target.temporaryActivityId;
+            delete target.temporaryActivityId;
+          }
           target.activityId=activity.id;
           target.activitySnapshot=structuredClone(activity);
         }
@@ -2385,13 +2756,13 @@ document.addEventListener('submit',async e=>{
         if(!ok){activityReviewFeedback(form,$('#toast').textContent||'保存失败，请重试。');return;}
         if(trainingClip)await writeClip({...trainingClip,resolved:saved[0]}).catch(()=>toast('动作已保存，本机短片状态更新失败。'));
         if(trainingClip&&(!form.isConnected||!$('#sheet').open))return;
-        pendingActivities=null;if(assistantMessageId)assistant?.markSaved(assistantMessageId,saved).catch(e=>toast(e.message));render();showModal('已保存到动作库',`<div class="activity-review-saved">${icon('check')}<p>已保存 ${saved.length} 个动作${thumbnailId?'及配图':''}${sceneId?'，并加入场景候选池；不会改写今日清单':''}。</p>${saved.map(id=>`<button class="secondary full" data-detail="${esc(id)}">查看「${esc(activityById(id)?.name||'动作')}」 ${icon('arrow')}</button>`).join('')}${sceneId?`<button class="secondary full" data-scene-edit="${esc(sceneId)}">回场景设置固定项与轮换</button>`:''}<button class="text-button" data-action="close">完成</button></div>`);
+        pendingActivities=null;if(assistantMessageId)assistant?.markSaved(assistantMessageId,saved).catch(e=>toast(e.message));render();showModal('已保存到动作库',`<div class="activity-review-saved">${icon('check')}<p>已保存 ${saved.length} 个动作${thumbnailId?'及配图':''}${sceneId?'，并加入场景候选池；不会改写今日清单':''}。</p>${saved.map(id=>`<button class="secondary full" data-detail="${esc(id)}">查看「${esc(activityById(id)?.name||'动作')}」 ${icon('arrow')}</button>`).join('')}${sceneId?`<button class="secondary full" data-scene-edit="${esc(sceneId)}">回场景设置固定项与轮换</button>`:''}<button class="text-button" data-issue-at="identify">记录识别问题</button><button class="text-button" data-action="close">完成</button></div>`);
       }catch(error){activityReviewFeedback(form,error.message||'暂时无法保存，请检查填写内容。');}
       finally{if(form.isConnected){form.dataset.saving='false';button.disabled=false;button.innerHTML=`保存勾选的动作 ${icon('check')}`;}}
       return;
     }
     if(form.id==='self-check-form'){if(!pendingSelfCheck)throw new Error('自评已失效，请重新开始。');const t=SELF_CHECK_TASKS.find(x=>x.id===form.dataset.task);pendingSelfCheck.answers[t.id]=t.sided?{left:f.get('left'),right:f.get('right'),discomfort:Boolean(f.get('discomfort')),note:f.get('note')}:{both:f.get('both'),discomfort:Boolean(f.get('discomfort')),note:f.get('note')};selfCheckStep(pendingSelfCheck.index+1);return;}
-    if(form.id==='self-check-save'){if(!pendingSelfCheck)throw new Error('自评已失效，请重新开始。');const records=selfCheckRecords(pendingSelfCheck.answers,{observedAt:new Date().toLocaleDateString('en-CA'),gentle:Boolean(f.get('gentle'))});if(!records.length){pendingSelfCheck=null;$('#sheet').close();toast('每一项都跳过了，什么也没保存。');return;}ok=commit(s=>s.assessments.push(...records));if(ok){pendingSelfCheck=null;$('#sheet').close();render();toast(`已保存 ${records.length} 项自评。`);}return;}
+    if(form.id==='self-check-save'){if(!pendingSelfCheck)throw new Error('自评已失效，请重新开始。');const records=selfCheckRecords(pendingSelfCheck.answers,{observedAt:new Date().toLocaleDateString('en-CA'),gentle:Boolean(f.get('gentle'))});if(!records.length){pendingSelfCheck=null;$('#sheet').close();toast('每一项都跳过了，什么也没保存。');return;}ok=commit(s=>s.assessments.push(...records));if(ok){pendingSelfCheck=null;$('#sheet').close();render();const results=$('#capacity .self-check'),group=results?.closest('.personal-group');if(group){group.open=true;results.scrollIntoView({block:'start'});}toast(`已保存 ${records.length} 项自评。`);}return;}
     if(form.id==='book-form'){
       const created=bookEntry({title:f.get('title'),author:f.get('author'),chapter:f.get('chapter'),excerpt:f.get('excerpt'),note:f.get('note'),topics:f.get('topics')},state);
       const useAI=Boolean(f.get('useAI'))&&aiState.ready&&state.settings?.aiConsent,allow=Boolean(f.get('useInPlanning'));
@@ -2413,7 +2784,15 @@ document.addEventListener('submit',async e=>{
     if(form.id==='knowledge-ask-form'){const q=String(f.get('question')||'').trim();if(!q)throw new Error('先写下你想问的问题。');$('#sheet').close();askKnowledge(q);return;}
     if(form.id==='template-form'){
       const from=form.dataset.from,name=f.get('name');
-      const t=from==='session'?templateFromSession(state.sessions.find(x=>x.id===form.dataset.id),name):templateFromPlan(state.draft,name);
+      const src=from==='session'?state.sessions.find(x=>x.id===form.dataset.id):state.draft;
+      if(JSON.stringify(templatePreview(src,from))!==previewedTemplate)throw Error('训练内容已变化，请重新打开核对。');
+      if(f.get('target')){
+        const preview=form.reviewedVersion;
+        if(!preview||preview.templateId!==f.get('target'))throw Error('请重新核对方案。');
+        if(commit(s=>confirmRevision(s,preview))){$('#sheet').close();render();toast('新版本已保存，旧版仍可恢复。');}
+        return;
+      }
+      const t=from==='session'?templateFromSession(src,name):templateFromPlan(src,name);
       ok=commit(s=>saveTemplate(s,t));if(ok){$('#sheet').close();render();toast(`已收藏「${t.name}」，以后在今天页一键载入。`);}return;
     }
     if(form.id==='template-rename-form'){const id=form.dataset.id,name=f.get('name');ok=commit(s=>renameTemplate(s,id,name));if(ok){$('#sheet').close();render();toast('已重命名。');}return;}
@@ -2440,6 +2819,10 @@ document.addEventListener('submit',async e=>{
       return;
     }
     if(form.hasAttribute('data-set-form')){
+      if(f.get('loadKg')&&!f.get('loadBasis')){
+        const field=form.elements.namedItem('loadBasis');field.focus();
+        throw Error('首次记重量，请选择口径。也可以选“不清楚”。');
+      }
       recordSet(form.dataset.item,readRecordedSet(f),{inSheet:$('#sheet').open});
       return;
     }
@@ -2464,7 +2847,7 @@ document.addEventListener('submit',async e=>{
     if(form.id==='finish-form'){
       const p=state.draft;if(!p)throw new Error('这次训练已经保存。');const itemFeedback=Object.fromEntries(p.items.map(i=>[i.id,f.get(`item_${i.id}`)||'']));const session=finishSession(p,{actualMinutes:f.get('actualMinutes'),...(f.has('actualPlace')?{actualPlace:f.get('actualPlace')}:{}),effort:f.get('effort'),feedback:f.get('feedback'),itemFeedback});
       for(const i of session.items){const text=f.get(`sets_${i.id}`);if(i.status==='completed'&&text?.trim()&&text!==setsText(i.actualSetDetails||[])){const parsed=parseSetsText(text);const old=i.actualSetDetails||[];Object.assign(i,setSummary(parsed.map((x,n)=>({...((parsed.length===i.actualSetDetails?.length)?i.actualSetDetails[n]:{}),...x,loadBasis:old[n]?.loadBasis||'unknown',feeling:old[n]?.feeling||'',...(old[n]?.phase?{phase:old[n].phase}:{})}))));}}
-      ok=commit(s=>{if(s.sessions.some(x=>x.id===session.id))throw new Error('这次训练已经保存。');applySceneSession(s,session);s.sessions.push(session);if(p.templateId)markTemplateUsed(s,p.templateId);s.draft=null;for(const i of p.items){if(i.activityId&&f.get(`pin_${i.id}`)&&itemFeedback[i.id].trim()){const old=s.notes.find(n=>n.activityId===i.activityId)?.text;updateNote(s,i.activityId,[old,itemFeedback[i.id].trim()].filter(Boolean).join('\n'));}}});if(ok){delete request.equipment;aiState.plannerOpen=false;timer=null;paintTimer();rest=null;paintRest();$('#sheet').close();navigate('records');toast('本次训练已记录。');}return;
+      ok=commit(s=>{if(s.sessions.some(x=>x.id===session.id))throw new Error('这次训练已经保存。');applySceneSession(s,session);applyTrialFeedback(s,session,Object.fromEntries(session.items.map(i=>[i.id,f.get('trial_'+i.id)])));s.sessions.push(session);if(p.templateId)markTemplateUsed(s,p.templateId);s.draft=null;for(const i of p.items){if(i.activityId&&f.get(`pin_${i.id}`)&&itemFeedback[i.id].trim()){const old=s.notes.find(n=>n.activityId===i.activityId)?.text;updateNote(s,i.activityId,[old,itemFeedback[i.id].trim()].filter(Boolean).join('\n'));}}});if(ok){delete request.equipment;aiState.plannerOpen=false;timer=null;paintTimer();rest=null;paintRest();$('#sheet').close();navigate('records');toast('本次训练已记录。');}return;
     }
     if(form.id==='knowledge-form'){
       const url=f.get('url').trim();if(url&&!safeURL(url))throw new Error('请填写 http 或 https 链接。');if(!f.get('title').trim())throw new Error('请填写收藏标题。');

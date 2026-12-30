@@ -1,4 +1,7 @@
 import {collectionIndex,searchCollection,lookupIntent} from './collection-search.js';
+import {localRecall} from './history-query.js';
+import {crossIntent} from './cross-recall.js';
+import {combinedDraft} from './combined-intake.js';
 import {assistantVideoRequest} from './video-options.js';
 import {followAlongRecommendations} from './follow-along.js';
 import {planForAssistantFollowup} from './assistant-plan.js';
@@ -70,7 +73,21 @@ export function createAssistantController({scope,store,getState,ask,knowledge,se
   async send(value,{planMessageId=null}={}){if(busy||!valid()||!thread)return;const text=assistantText(value);
    const explicit=planMessageId&&thread.messages.find(m=>m.id===planMessageId&&m.planPreview&&!m.planReplacedBy&&!m.planUsed);
    if(planMessageId&&!explicit)throw Error('这套预览已变化，请从当前版本调整。');
-   const cardMode=thread.context?.kind==='knowledge_card',followup=!cardMode&&trainingPlan&&(explicit||planForAssistantFollowup(thread,text));
+   const cardMode=thread.context?.kind==='knowledge_card';
+   const personal=!cardMode&&!explicit&&combinedDraft(getState(),text);
+   const recall=personal?{intent:'combined',text:'这条分享里还有你自己的记录。可以分别核对，未勾选的内容不保存。'}:
+     !cardMode&&!explicit&&(crossIntent(text,thread.messages,new Date(),getState().specialties)||localRecall(getState(),text));
+   if(recall){
+    // Keep these two turns on this device, including on a later follow-up.
+    if(recall.practice)recall.practice={at:recall.practice.at};
+    thread.messages.push({id:crypto.randomUUID(),role:'user',text,privateLookup:true},
+      {id:crypto.randomUUID(),role:'assistant',...recall,privateLookup:true});
+    thread.activeActionMessageId=null;thread.draftText='';thread.updatedAt=new Date().toISOString();
+    error='';busy=true;paint();
+    try{await persist();}catch(e){error=e.message;}finally{busy=false;paint();}
+    return;
+   }
+   const followup=!cardMode&&trainingPlan&&(explicit||planForAssistantFollowup(thread,text));
    thread.allowWeb=!cardMode&&assistantOnlinePermission(text,thread.allowWeb);const defaults=videoDefaults();
    const input=buildAssistantInput(getState(),thread,text,defaults),ticket=++generation;thread.messages.push({id:crypto.randomUUID(),role:'user',text});thread.draftText='';thread.updatedAt=new Date().toISOString();busy=true;progress=cardMode?'正在阅读这张知识卡…':'正在理解需求并查找动作库…';error='';paint();
    try{
@@ -115,7 +132,7 @@ export function createAssistantController({scope,store,getState,ask,knowledge,se
     }
     if(result.intent==='find_actions'&&result.actions?.length)result={...decorateActionResult(thread,result,input.sceneHint),purposeText:[input.taskQuery,input.question].filter(Boolean).join('\n')};
     if(['find_actions','research_action'].includes(result.intent)&&!result.providedLink&&thread.allowWeb&&search){const found=await searchFor(result.query,ticket);if(!live(ticket))return;result={...result,...found,actions:result.actions};}
-    if(result.intent==='describe_action'){progress='正在整理你提供的动作描述…';paint();const description=thread.messages.filter(m=>m.role==='user').slice(-4).map(m=>m.text).join('\n').slice(-4000),built=buildActivityIntakeInput(getState(),{text:description}),intake=await ask('activity-intake',built,x=>validateActivityIntake(x,built));if(!live(ticket))return;result=intake.status==='ok'?{intent:'draft',text:'已根据你提供的描述整理草稿，请核对。',query:result.query,intake}:{intent:'clarify',text:intake.question||intake.reason||'请补充能确认的具体做法。',query:result.query};}
+    if(result.intent==='describe_action'){progress='正在整理你提供的动作描述…';paint();const description=thread.messages.filter(m=>m.role==='user'&&!m.privateLookup).slice(-4).map(m=>m.text).join('\n').slice(-4000),built=buildActivityIntakeInput(getState(),{text:description}),intake=await ask('activity-intake',built,x=>validateActivityIntake(x,built));if(!live(ticket))return;result=intake.status==='ok'?{intent:'draft',text:'已根据你提供的描述整理草稿，请核对。',query:result.query,intake}:{intent:'clarify',text:intake.question||intake.reason||'请补充能确认的具体做法。',query:result.query};}
     const matchedRequest=result.planPreview?.request||videoRequest;
     if(!cardMode&&!input.painMentioned&&!result.providedLink&&!result.sceneDraft&&
       (['local_video','find_actions','training_preview','knowledge'].includes(result.intent)||result.videoPicks?.length)){

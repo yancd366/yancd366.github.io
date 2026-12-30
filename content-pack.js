@@ -116,7 +116,11 @@ export function exportPack(state,{name,knowledge=[],activities=[],templates=[],v
   const moves=state.personalActivities.filter(a=>activities.includes(a.id)&&a.status==='confirmed');
   packAssert(cards.length===knowledge.length&&moves.length===activities.length,'资料已变化，只能分享已入库知识与未归档动作。');
   const kept=id=>publicIds.has(id)||activities.includes(id);
-  const entries=cards.map(k=>articleEntry({...k,followAlong:videos?shareVideo(state,k):null,activityIds:k.activityIds.filter(kept)}));
+  const entries=cards.map(k=>{
+    const capture=state.captures?.find(c=>c.knowledgeId===k.id);
+    const text=k.linkOnly&&k.text===capture?.userNote?'':k.text;
+    return articleEntry({...k,text,followAlong:videos?shareVideo(state,k):null,activityIds:k.activityIds.filter(kept)});
+  });
   for(const a of moves){
     const row=activityEntry(a);
     if(!kept(row.parentActivityId))row.parentActivityId=null;
@@ -126,6 +130,7 @@ export function exportPack(state,{name,knowledge=[],activities=[],templates=[],v
   for(const id of templates){
     const plan=state.savedPlans.find(t=>t.id===id);
     packAssert(plan,'模板已改变，请重新选择。');
+    packAssert(!plan.items.some(i=>!i.activityId&&i.customName),'模板中有临时动作，暂不能分享。请先关联动作库或取消选择这份模板。');
     packAssert(plan.items.every(i=>kept(i.activityId)),'请同时勾选模板中的个人动作。');
     entries.push(templateEntry(plan));
   }
@@ -151,18 +156,44 @@ function matches(row,candidate){
     Boolean(normalized(row.title)&&normalized(row.title)===normalized(candidate.title));
 }
 
+// Foreign personal IDs have no meaning in this account, even when their
+// strings happen to match. Resolve by content before comparing ordered rows.
+function resolvePersonalIds(pack,library){
+  const moves=new Map(pack.entries.filter(e=>e.kind==='activity').map(a=>[a.id,a]));
+  const resolved=new Map();
+  function localId(id){
+    if(publicIds.has(id))return id;
+    if(resolved.has(id))return resolved.get(id);
+    // validatePack already rejects cycles and missing references.
+    const incoming=moves.get(id);
+    const parent=incoming.parentActivityId?localId(incoming.parentActivityId):null;
+    if(incoming.parentActivityId&&!parent){resolved.set(id,null);return null;}
+    const matchesLocal=library.filter(a=>{
+      if(publicIds.has(a.id)||(a.parentActivityId||null)!==parent||!matches(incoming,a))return false;
+      try{return sameContent(incoming,activityEntry(a));}catch{return false;}
+    });
+    const result=matchesLocal.length===1?matchesLocal[0].id:null;
+    resolved.set(id,result);
+    return result;
+  }
+  return localId;
+}
+
 export function previewPack(state,input){
   const pack=validatePack(input);
   const library=[...publicActivities,...state.personalActivities.filter(a=>a.status==='confirmed')];
+  const localId=resolvePersonalIds(pack,library);
   const seen=[];
   return pack.entries.map(row=>{
     const isMove=row.kind==='activity',key=rowKey(row);
     const template=row.kind==='template';
+    const aligned=template?{...row,items:row.items.map(i=>({...i,activityId:localId(i.activityId)}))}:null;
     const candidates=(template?state.savedPlans:isMove?library:state.knowledge).filter(c=>matches(row,c)).map(c=>{
       let exact=false;
       try{
-        exact=template?sameContent(row,templateEntry(c)):(isMove?!publicIds.has(c.id):c.status==='saved')&&
-          sameContent(row,isMove?activityEntry(c):articleEntry({...c,followAlong:shareVideo(state,c)}));
+        if(template)exact=aligned.items.every(i=>i.activityId)&&sameContent(aligned,templateEntry(c));
+        else if(isMove)exact=localId(row.id)===c.id;
+        else exact=c.status==='saved'&&sameContent(row,articleEntry({...c,followAlong:shareVideo(state,c)}));
       }catch{/* malformed legacy items may only be matched by hand */}
       return {id:c.id,label:template||isMove?c.name:c.title,detail:template?c.items.length+' 个动作':isMove?c.description:c.text,exact,public:isMove&&publicIds.has(c.id)};
     });

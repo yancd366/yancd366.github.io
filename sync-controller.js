@@ -73,7 +73,7 @@ export function createSyncController({getContext,metadata,clientFactory,collectM
         meta.pendingApply=pending.overrides?.length?pending.overrides:null;meta.pending=null;meta.conflicts=[];meta.choices={};await save(scope,meta);
         if(!await applyPendingChoices(scope,meta,manual))return;
       }
-      const remote=await client.syncRead(context().session,meta.cursor||undefined,signal);guard(scope);
+      const remote=await client.syncRead(context().session,meta.collectionVersion===2?meta.cursor||undefined:undefined,signal);guard(scope);
       checkRemoteVersion(remote,meta);
       if(!remote.unchanged){
         validateRemote(remote);meta.conflicts=openConflicts(remote);if(meta.conflicts.length){meta.choices={};await save(scope,meta);status('conflict',meta);return;}
@@ -83,7 +83,7 @@ export function createSyncController({getContext,metadata,clientFactory,collectM
         const media=mediaRows(remote),miss=await restoreMedia(media,c,{client,signal,check:()=>guard(scope)});guard(scope);c=context();
         const after=await makeSyncChanges(c.state,meta.baseline,meta.media);if(after.changes.length){status('pending',meta);return;}
         const next=applySyncedState(c.state,syncState(remote.documents));await applyLocal(c.raw,next,{manual});onApplied();
-        meta.media=media;meta.remoteMedia=media;const checked=await collectMedia(context(),meta,{client,signal,check:()=>guard(scope),canCache:false,upload:false});meta.missingImages=Math.max(miss,checked.missing||0);meta.baseline=await baselineFor(remote,next,media);meta.cursor=remote.cursor;await save(scope,meta);
+        meta.media=media;meta.remoteMedia=media;const checked=await collectMedia(context(),meta,{client,signal,check:()=>guard(scope),canCache:false,upload:false});meta.missingImages=Math.max(miss,checked.missing||0);meta.baseline=await baselineFor(remote,next,media);meta.cursor=remote.cursor;meta.collectionVersion=2;await save(scope,meta);
       }else if(meta.remoteMedia?.length){meta.missingImages=Math.max(meta.missingImages||0,await restoreMedia(meta.remoteMedia,context(),{client,signal,check:()=>guard(scope)}));}
       if(meta.missingImages){await save(scope,meta);status('images',meta,{missingImages:meta.missingImages});return;}
       meta.lastCompleteAt=new Date().toISOString();meta.lastError=null;await save(scope,meta);status('complete',meta);
@@ -104,7 +104,7 @@ export function createSyncController({getContext,metadata,clientFactory,collectM
         if(meta.pending&&!received)for(const row of meta.pending.op.changes){const key=row.kind+'/'+row.id;if(row.ensure&&projection[key]&&!projection[key].deleted)continue;projection[key]={...row,deleted:row.deleted};}
         if(c.raw!==null){const neutral=syncProjection((await import('./domain.js')).initialState());for(const [key,row]of Object.entries(syncProjection(c.state,meta.media)))if(stableJSON(row.data)!==stableJSON(neutral[key]?.data))projection[key]={...row,deleted:false};}
         const next=applySyncedState(c.state,syncState(projection)),media=Object.values(projection).filter(x=>x.kind==='media'&&!x.deleted).map(x=>x.data);await restoreMedia(media,c,{client,check:()=>guard(scope),preserveLocal:true});guard(scope);await applyLocal(expectedRaw,next,{manual:true});onApplied();
-        if(received)meta.pending=null;meta.baseline=await baselineFor(remote,next,media);meta.media=media;meta.remoteMedia=mediaRows(remote);meta.cursor=remote.cursor;meta.localMissing=false;meta.pausedError=null;meta.pausedErrorCode=null;meta.enabled=true;meta.conflicts=openConflicts(remote);await save(scope,meta);status('pending',meta);
+        if(received)meta.pending=null;meta.baseline=await baselineFor(remote,next,media);meta.media=media;meta.remoteMedia=mediaRows(remote);meta.cursor=remote.cursor;meta.collectionVersion=2;meta.localMissing=false;meta.pausedError=null;meta.pausedErrorCode=null;meta.enabled=true;meta.conflicts=openConflicts(remote);await save(scope,meta);status('pending',meta);
       },true);
     },
     async refreshConflicts(){const c=context(),remote=validateRemote(await clientFactory(c.session.serviceOrigin).syncRead(c.session));guard(c.scope);const meta=await metadata.load(c.scope),old=new Map(meta.conflicts.map(x=>[x.id,x]));checkRemoteVersion(remote,meta);meta.conflicts=openConflicts(remote);for(const id of Object.keys(meta.choices)){const before=old.get(id),after=meta.conflicts.find(x=>x.id===id);if(!before||!after||(before.currentRemote||before.remote).revision!==(after.currentRemote||after.remote).revision)delete meta.choices[id];}await save(c.scope,meta);status('conflict',meta);},
@@ -120,7 +120,7 @@ export function createSyncController({getContext,metadata,clientFactory,collectM
           const combined={...remote.documents,...Object.fromEntries(Object.entries(syncProjection(c.state)).map(([k,v])=>[k,{...v,deleted:false}]))};next=applySyncedState(c.state,syncState(combined));
         }
         const missing=await restoreMedia(remoteMedia,c,{client,check:()=>guard(scope),preserveLocal:mode!=='pull'});guard(scope);await applyLocal(expectedRaw,next,{manual:true});onApplied();
-        const old=await metadata.load(scope),meta={...defaultSyncMeta(),deviceId:old.deviceId,enabled:true,initialized:true,cursor:remote.cursor,remoteMedia,media:remoteMedia,missingImages:missing};
+        const old=await metadata.load(scope),meta={...defaultSyncMeta(),deviceId:old.deviceId,enabled:true,initialized:true,collectionVersion:2,cursor:remote.cursor,remoteMedia,media:remoteMedia,missingImages:missing};
         const localImages=await collectMedia({...context(),state:next},meta,{client,canCache:false,upload:false,check:()=>guard(scope)});meta.media=localImages.media;meta.baseline=await baselineFor(remote,next,meta.media);meta.conflicts=openConflicts(remote);await save(scope,meta);status('pending',meta);
       },true);
     },

@@ -1,4 +1,5 @@
 // Derived from confirmed sessions only. Counts describe recorded behaviour, not ability.
+import {recordedActivityId} from './training-identity.js';
 const DAY=86400000;
 export const HISTORY_DAYS=28;
 export const FREE_SORTS={frequent:'常练优先',infrequent:'少练优先',balanced:'常练＋补充',collected:'常练＋新收藏'};
@@ -7,7 +8,11 @@ export function buildActivityHistory(state,now=new Date()){
   for(const session of state.sessions||[]){
     const stamp=Date.parse(session.endedAt);if(!Number.isFinite(stamp)||stamp>end||seen.has(session.id))continue;seen.add(session.id);
     const grouped=new Map();
-    for(const i of session.items||[]){if(i.status!=='completed'||!i.activityId)continue;grouped.set(i.activityId,[...(grouped.get(i.activityId)||[]),i]);}
+    for(const i of session.items||[]){
+      const id=recordedActivityId(i);
+      if(i.status!=='completed'||!id)continue;
+      grouped.set(id,[...(grouped.get(id)||[]),i]);
+    }
     for(const [id,items] of grouped){
       const sets=items.flatMap(i=>i.actualSetDetails||[]),row=map.get(id)||{id,totalSessions:0,sessions28:0,sets28:0,mainSets28:0,warmupSets28:0,unlabelledSets28:0,lastAt:null,lastSets:[],records:[]};
       row.totalSessions++;

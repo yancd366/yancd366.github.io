@@ -4,7 +4,7 @@ import {normalizeStore,sanitizeForExport} from './storage.js';
 import {CLOUD_MEDIA_FORMAT,validateCloudManifest} from './cloud-media.js';
 export const CLOUD_BACKUP_FORMAT='xundong-cloud-text-v1';
 export const MAX_CLOUD_TEXT_BYTES=5_000_000;
-const ROOTS=['schemaVersion','profile','settings','sessions','notes','knowledge','captures','creatorProfiles','savedPlans','activityUses','topicCards','digestedAt','personalActivities','activityMedia','observations','assessments','abilityEvidence','sourceFeedback','activityExtractions','movementScenes','sceneDays','dailyPractice'];
+const ROOTS=['schemaVersion','profile','settings','sessions','experiences','corrections','specialties','reviewBatches','reviewDecisions','notes','knowledge','captures','creatorProfiles','savedPlans','activityUses','topicCards','digestedAt','personalActivities','activityMedia','observations','assessments','abilityEvidence','sourceFeedback','activityExtractions','movementScenes','sceneDays','dailyPractice'];
 const SETTINGS=['aiOrganizeModel','useCorpus','planningReferences','plannerSectionOrder','freeSort'];
 const PRIVATE=/^(?:apikey|accesstoken|refreshtoken|sessiontoken|authorization|password|logincode|secret|credentials|accesskeyid|accesskeysecret|securitytoken|aidirect|aiconsent|ingest|cloudauth|cloudaccount|requestheaders|headers|proto|prototype|constructor)$/i;
 function scrub(value,depth=0){

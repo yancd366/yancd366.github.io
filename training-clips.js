@@ -1,3 +1,4 @@
+import {focusTimes,MAX_FOCUS_MS} from './clip-window.js';
 // Clip bytes and unconfirmed suggestions live in this browser's account partition.
 const MAX_CLIP_BYTES = 35 * 1024 * 1024;
 let database;
@@ -40,7 +41,7 @@ function waitForMedia(video, event, act) {
   });
 }
 
-async function withVideo(blob, task) {
+async function withVideo(blob, task, selected=false) {
   const url = URL.createObjectURL(blob);
   const video = document.createElement('video');
   video.muted = true;
@@ -49,7 +50,8 @@ async function withVideo(blob, task) {
   try {
     await waitForMedia(video,'loadedmetadata',() => {video.src = url;});
     const duration = video.duration;
-    if (!Number.isFinite(duration) || duration < 1 || duration > 20.1 || !video.videoWidth || !video.videoHeight) throw Error('请选择 1～20 秒、包含完整动作的短片。');
+    if (!Number.isFinite(duration) || duration < (selected?0.4:1) || duration > (selected?MAX_FOCUS_MS/1000:20.1) || !video.videoWidth || !video.videoHeight)
+      throw Error(selected?'请使用能在本设备播放、时长 0.4 秒至 3 小时的视频。':'请选择 1～20 秒、包含完整动作的短片。');
     return await task(video, duration);
   } finally {
     video.removeAttribute('src');
@@ -64,19 +66,28 @@ export async function inspectClip(file) {
   return withVideo(file, (_,duration) => Math.round(duration*1000));
 }
 
-export function clipFrames(blob) {
+export async function inspectSourceVideo(file){
+  if(!(file instanceof Blob)||!file.size||!file.type.startsWith('video/')&&!/\.(mov|mp4|webm|m4v)$/i.test(file.name||''))throw Error('请选择本机视频。');
+  return withVideo(file,(_,duration)=>Math.round(duration*1000),true);
+}
+
+export function clipFrames(blob,section=null) {
   return withVideo(blob, async (video,duration) => {
     const canvas = document.createElement('canvas'), scale = Math.min(1,448/Math.max(video.videoWidth,video.videoHeight));
     canvas.width = Math.max(1, Math.round(video.videoWidth*scale));
     canvas.height = Math.max(1, Math.round(video.videoHeight*scale));
     const ctx = canvas.getContext('2d');
     const frames = [];
-    for (let n=0;n<5;n++){
-      const seconds = duration*(n+1)/6;
-      await waitForMedia(video,'seeked',() => {video.currentTime=seconds;});
+    const times=section?focusTimes(Math.round(duration*1000),section.startMs,section.endMs):
+      Array.from({length:5},(_,n)=>Math.round(duration*(n+1)*1000/6));
+    for (const atMs of times){
+      await waitForMedia(video,'seeked',() => {video.currentTime=atMs/1000;});
+      const actual=Math.round(video.currentTime*1000);
+      if(section&&(actual<section.startMs||actual>=section.endMs||frames.at(-1)?.atMs>=actual))
+        throw Error('无法准确定位，请换一段视频或缩短选段。');
       ctx.drawImage(video,0,0,canvas.width,canvas.height);
-      frames.push({atMs:Math.round(video.currentTime*1000),jpeg:canvas.toDataURL('image/jpeg',0.68)});
+      frames.push({atMs:actual,jpeg:canvas.toDataURL('image/jpeg',0.68)});
     }
     return frames;
-  });
+  },Boolean(section));
 }
