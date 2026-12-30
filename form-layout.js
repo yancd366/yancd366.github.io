@@ -1,6 +1,7 @@
 // One scroller per sheet. Keep the native form and submitter (including secondary
 // submit actions) intact. Multi-form settings and custom review bars own their layout.
 const singleForms=new Set([
+  'appearance-form',
   'issue-history','issue-form','issue-drop',
   'routine-form',
   'version-form','template-form','template-rename-form',

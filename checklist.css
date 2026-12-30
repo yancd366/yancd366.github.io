@@ -19,7 +19,7 @@
 .slot-row.is-done .slot-name{color:var(--accent)}
 .slot-touch small{font-size:12px;white-space:nowrap;color:var(--muted)}
 .slot-state{display:grid;place-items:center;width:24px;height:24px;flex:none}
-.slot-touch[data-check-slot] .slot-state{border:1.5px solid #78827e;border-radius:50%}
+.slot-touch[data-check-slot] .slot-state{border:1.5px solid var(--xd-ring,#78827e);border-radius:50%}
 .slot-touch[aria-checked=true] .slot-state{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .slot-touch .slot-state .icon{width:17px;height:17px;stroke-width:2.4}
 .slot-edit .icon{color:var(--muted);width:16px}

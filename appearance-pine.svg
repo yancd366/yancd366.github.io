@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 104" fill="#1a6953">
+<circle cx="107" cy="30" r="15" fill="#e7b96d"/>
+<path opacity=".17" d="M0 83 25 72 42 70 85 41 91 44 136 21 168 16V104H0Z"/>
+<path opacity=".33" d="M4 94 35 75 59 56 94 71 122 47 143 55 168 37V104H4Z"/>
+<path opacity=".52" d="M38 103 85 78 119 70 149 48 168 52V104Z"/>
+<g opacity=".8">
+<path transform="translate(41 111) scale(0.55)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(48 107.04) scale(0.70)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(55 101.25) scale(0.85)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(62 99.21) scale(0.55)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(69 101.74) scale(0.70)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(76 103.84) scale(0.85)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(83 101.03) scale(0.55)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(90 95.12) scale(0.70)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(97 91.86) scale(0.85)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(104 93.62) scale(0.55)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(111 96.37) scale(0.70)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(118 94.82) scale(0.85)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(125 89.16) scale(0.55)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(132 84.82) scale(0.70)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(139 85.55) scale(0.85)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(146 88.64) scale(0.55)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(153 88.35) scale(0.70)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(160 83.28) scale(0.85)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+<path transform="translate(167 78.10) scale(0.55)" d="M0-30-4-20-2-21-7-10-4-12-9 0H9L4-12 7-10 2-21 4-20Z"/>
+</g>
+<path d="M40 104Q113 87 168 69V104Z"/>
+<path d="M62 29q4-2 7 2 2-4 6-4m-27 9q3-1 5 2 2-4 5-3" fill="none" stroke="#162f29" stroke-width="1.2" stroke-linecap="round"/>
+</svg>

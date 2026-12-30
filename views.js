@@ -398,7 +398,7 @@ export function bodyHTML(s,accountEntry='') {
   const p=s.profile;
 const latest=[...s.observations].sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))[0];
   return `<div class="personal-page">
-   <header class="journal-head"><h1>我的</h1><button class="primary" data-action="observation">${icon('plus')} 记身体状态</button></header>
+   <header class="journal-head"><h1>我的</h1><button class="text-button appearance-open" data-action="appearance">${icon('sun')} 外观</button><button class="primary" data-action="observation">${icon('plus')} 记身体状态</button></header>
    ${accountEntry}
    <section class="mood-line">
     <div><span>${latest?'最近随记 · '+dateText(latest.createdAt):'身体状态'}</span>

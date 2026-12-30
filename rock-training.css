@@ -1,12 +1,12 @@
 /* The training surface follows the selected dark, lime-accented design.
    Limit the color tokens to today and its recording sheets. */
-body:has(#app.rock-training){background:#151819}
+body:has(#app.rock-training){background:var(--xd-canvas,#151819)}
 #app.rock-training,
 #sheet:has(:is(#finish-form,#recorded-set-edit-form,#series-edit-form,#sheet-set-form,#training-clip-form)) {
-  color-scheme:dark;
-  --bg:#151819;--paper:#1e2223;--text:#f5f7ef;--muted:#b4bdb9;
-  --line:#39403e;--accent:#d3f784;--accent-light:#303b28;--dark:#202425;
-  --accent-ink:#1b2517;--field:#282d2e;--edge:#454c4a;
+  color-scheme:var(--xd-scheme,dark);
+  --bg:var(--xd-canvas,#151819);--paper:var(--xd-panel,#1e2223);--text:var(--xd-ink,#f5f7ef);--muted:var(--xd-low,#b4bdb9);
+  --line:var(--xd-rule,#39403e);--accent:var(--xd-tone,#d3f784);--accent-light:var(--xd-wash,#303b28);--dark:var(--xd-action,#202425);
+  --accent-ink:var(--xd-on,#1b2517);--field:var(--xd-field,#282d2e);--edge:var(--xd-rim,#454c4a);
   color:var(--text);background:var(--bg);
 }
 #app.rock-training{min-height:100dvh}
@@ -32,7 +32,7 @@ body:has(#app.rock-training){background:#151819}
  .free-frequency,.scene-card-tools button){color:var(--accent)}
 #app.rock-training :is(button.primary,button.free-entry-start,.studio-footer button.primary,
   .training-studio .set-submit,.set-entry-actions button[type=submit],.plan-launch button.primary){
-  color:var(--accent-ink);background:var(--accent);border-color:transparent;box-shadow:none;font-weight:650;
+  color:var(--accent-ink);background:var(--xd-action,var(--accent));border-color:transparent;box-shadow:none;font-weight:650;
 }
 #app.rock-training .primary :is(small,strong,span){color:inherit}
 #app.rock-training :is(.secondary,.studio-layout button,.studio-group-controls button,.set-feeling-tile,
@@ -45,36 +45,36 @@ body:has(#app.rock-training){background:#151819}
   .region-choice.selected,.region-all.selected,.place-options .selected,.studio-layout button[aria-pressed=true],
   .studio-group-controls button[aria-pressed=true],.run-tools button[data-action=finish],.reference-mode.selected,
   .pill.selected,.studio-item.done,.day.did b,.studio-item .record-confirm-only[aria-pressed=true]){
-  color:var(--accent);background:#303c28;border-color:#8aaa53;box-shadow:none;
+  color:var(--accent);background:var(--xd-wash,#303c28);border-color:var(--xd-tone,#8aaa53);box-shadow:none;
 }
-#app.rock-training .set-feeling-option input[value=discomfort]:checked+.set-feeling-tile{color:#ffc1ac;border-color:#f99e7f;background:#492b23}
+#app.rock-training .set-feeling-option input[value=discomfort]:checked+.set-feeling-tile{color:var(--xd-red,#ffc1ac);border-color:var(--xd-red-rim,#f99e7f);background:var(--xd-red-bg,#492b23)}
 #app.rock-training :is(.set-line,.set-record-row,.studio-candidate,.run-all-row,.studio-item-head,.plan-item,
  .set-batch-details,.studio-search input,.planner-fields,.run-actions){background:transparent;border-color:var(--line)}
-#app.rock-training .free-entry{border-color:#526345;background:#232a23}
-#app.rock-training .free-entry-icon{background:#36452d}
+#app.rock-training .free-entry{border-color:var(--xd-rim,#526345);background:var(--xd-tint,#232a23)}
+#app.rock-training .free-entry-icon{background:var(--xd-wash,#36452d)}
 #app.rock-training .free-entry-copy h2{font-size:19px;letter-spacing:.01em}
-#app.rock-training :is(.studio-item.expanded,.running){border-color:#47514b}
+#app.rock-training :is(.studio-item.expanded,.running){border-color:var(--xd-rim,#47514b)}
 #app.rock-training .studio-item.expanded>.studio-item-head{border-bottom:1px solid var(--line)}
 #app.rock-training .studio-item.expanded>.studio-item-head strong{font-size:17px;font-weight:600}
-#app.rock-training .studio-item-body.free-active {background:#1c2021}
+#app.rock-training .studio-item-body.free-active {background:var(--xd-panel,#1c2021)}
 #app.rock-training :is(.studio-candidate,.studio-candidate label,.studio-item-head,.scene-starter){color:var(--text)}
 #app.rock-training :is(.plan-reason,.plan-knowledge,.run-top,.method-report,.free-history,.mini-note,
  .planner-time,.studio-group-inline,.notice,.region-coverage,.set-history,.free-note,.run-all-row.current,.local-indicator){
-  color:var(--text);background:#252b29;border-color:var(--line)
+  color:var(--text);background:var(--xd-tint,#252b29);border-color:var(--line)
 }
-#app.rock-training .notice.error{background:#46281e;color:#ffcdbe}
+#app.rock-training .notice.error{background:var(--xd-red-bg,#46281e);color:var(--xd-red,#ffcdbe)}
 #app.rock-training .run-clocks span{color:var(--muted)}
-#app.rock-training .run-dot{background:#454d4b}
+#app.rock-training .run-dot{background:var(--xd-track,#454d4b)}
 #app.rock-training .run-dot.current{background:var(--accent)}
-#app.rock-training .run-dot.completed{background:#98ae81}
-#app.rock-training .run-dot.skipped{background:#66706b}
-#app.rock-training :is(.trial-cue,.topic-run){border-color:#46553b}
+#app.rock-training .run-dot.completed{background:var(--xd-tone,#98ae81)}
+#app.rock-training .run-dot.skipped{background:var(--xd-ring,#66706b)}
+#app.rock-training :is(.trial-cue,.topic-run){border-color:var(--xd-rim,#46553b)}
 #app.rock-training :is(.free-entry-start,.studio-footer .primary,.set-entry-actions button){border-radius:12px}
 #app.rock-training .studio-item-body input[inputmode]{font-size:18px;font-weight:550;font-variant-numeric:tabular-nums}
 #app.rock-training .text-button:not(.danger){background:transparent}
 #app.rock-training .studio-dock{border-color:var(--line)}
-#app.rock-training .trial-quiet button{color:#c0c9c0}
-#app.rock-training .trial-actions button:not(.primary){color:#e6ebe3}
+#app.rock-training .trial-quiet button{color:var(--xd-low,#c0c9c0)}
+#app.rock-training .trial-actions button:not(.primary){color:var(--xd-ink,#e6ebe3)}
 #app.rock-training :is(.scene-card,.scene-starter,.quick-return){border-radius:16px}
 #app.rock-training .free-entry-start:focus-visible,#app.rock-training :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 :is(#app.rock-training,#sheet:has(:is(#finish-form,#recorded-set-edit-form,#series-edit-form,#sheet-set-form,#training-clip-form))) :is(label,legend){
@@ -85,16 +85,16 @@ body:has(#app.rock-training){background:#151819}
 }
 #app.rock-training input[type=range],#app.rock-training :is(input[type=radio],input[type=checkbox]){accent-color:var(--accent)}
 #app.rock-training .studio-search input{background:none}
-#app.rock-training ::placeholder{color:#a5afa8}
+#app.rock-training ::placeholder{color:var(--xd-low,#a5afa8)}
 #sheet:has(:is(#finish-form,#recorded-set-edit-form,#series-edit-form,#sheet-set-form,#training-clip-form)) :is(.dialog-header,.sheet-actions,.sheet-fields,.dialog-body){background:var(--paper);border-color:var(--line)}
 #sheet:has(:is(#finish-form,#recorded-set-edit-form,#series-edit-form,#sheet-set-form,#training-clip-form)) :is(.secondary,.icon-button,.inline-choice-item>span,.set-feeling-tile){background:var(--field);color:var(--text);border-color:var(--edge)}
-#sheet:has(:is(#finish-form,#recorded-set-edit-form,#series-edit-form,#sheet-set-form,#training-clip-form)) :is(.primary,.inline-choice-item input:checked+span,.set-feeling-option input:checked+.set-feeling-tile){background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#sheet:has(:is(#finish-form,#recorded-set-edit-form,#series-edit-form,#sheet-set-form,#training-clip-form)) :is(.primary,.inline-choice-item input:checked+span,.set-feeling-option input:checked+.set-feeling-tile){background:var(--xd-action,var(--accent));color:var(--accent-ink);border-color:var(--xd-action,var(--accent))}
 
 #app.rock-training .open-planner>span:first-child {color:var(--muted);background:var(--field)}
 #app.rock-training .planner-panel{background:var(--paper);border-color:var(--line)}
 #app.rock-training .place-options button.selected{color:var(--accent)}
 #app.rock-training .stats>div>strong{font-weight:600;font-variant-numeric:tabular-nums}
-#app.rock-training .set-save-actions .primary{background:var(--accent);color:var(--accent-ink);min-height:46px;border-radius:12px}
+#app.rock-training .set-save-actions .primary{background:var(--xd-action,var(--accent));color:var(--accent-ink);min-height:46px;border-radius:12px}
 #app.rock-training .studio-summary .secondary{color:var(--text)}
 #app.rock-training :is(.set-reference summary,.studio-summary,.free-more summary){color:var(--muted)}
 #app.rock-training .topbar .breadcrumb{font-size:14px}
@@ -108,7 +108,7 @@ body:has(#app.rock-training){background:#151819}
   #app.rock-training .set-feeling-options{gap:4px}
   #app.rock-training .set-feeling-option .set-feeling-tile{font-size:10px}
 }
-#app.rock-training .follow-along-recommendations {background:#202624;color:var(--text);border-color:var(--line)}
+#app.rock-training .follow-along-recommendations {background:var(--xd-tint,#202624);color:var(--text);border-color:var(--line)}
 #app.rock-training :is(.follow-along-duration,.follow-along-option-copy h3,.follow-along-heading small){color:var(--accent)}
 #app.rock-training .follow-along-heading>span{background:var(--accent-light);color:var(--accent)}
 #app.rock-training :is(.follow-along-duration small,.follow-along-option-copy p,.follow-along-recommendations p){color:var(--muted)}
@@ -120,21 +120,21 @@ body:has(#app.rock-training){background:#151819}
 #app.rock-training .day.did b{color:var(--accent-ink);background:var(--accent)}
 #app.rock-training .studio-completed>summary{background:var(--accent-light);color:var(--accent)}
 #app.rock-training .studio-search input#free-search{background:transparent}
-#app.rock-training .card.free-entry{background:#212720;border-color:#415139}
-#app.rock-training .studio-dock .primary:disabled{background:#343c38;color:#aab4ae;opacity:1}
+#app.rock-training .card.free-entry{background:var(--xd-tint,#212720);border-color:var(--xd-rim,#415139)}
+#app.rock-training .studio-dock .primary:disabled{background:var(--xd-tint,#343c38);color:var(--xd-low,#aab4ae);opacity:1}
 #app.rock-training .run-top-head .run-exit{background:transparent}
 #app.rock-training .run-top .run-clocks>div+div{border-color:var(--edge)}
 #sheet #finish-form .item-feedback{background:var(--paper);color:var(--text);border-color:var(--line)}
 #sheet #finish-form .item-feedback label{color:var(--text)}
 #sheet #finish-form .item-feedback .set-line{color:var(--text);background:transparent}
 #sheet #finish-form :is(.set-line,.set-record-row,.set-feeling-option){color:var(--text);border-color:var(--line)}
-#sheet #finish-form ::placeholder{color:#a9b4ac}
+#sheet #finish-form ::placeholder{color:var(--xd-low,#a9b4ac)}
 #app.rock-training .notebook p{color:var(--muted)}
-#app.rock-training :is(.plan-item-main,.run-card) .weight-reference{color:#c5d0c9;background:#292f2e;border:1px solid var(--line)}
+#app.rock-training :is(.plan-item-main,.run-card) .weight-reference{color:var(--xd-low,#c5d0c9);background:var(--xd-field,#292f2e);border:1px solid var(--line)}
 #app.rock-training .plan-item .order{background:none;font-variant-numeric:tabular-nums}
 #app.rock-training .run-all{background:transparent}
 #app.rock-training .run-all>summary{padding-block:16px}
-#app.rock-training .studio-item .set-save-actions button.primary{background:var(--accent);color:var(--accent-ink)}
+#app.rock-training .studio-item .set-save-actions button.primary{background:var(--xd-action,var(--accent));color:var(--accent-ink)}
 #app.rock-training .topic-quick small{color:var(--accent)}
 #app.rock-training .studio-item .set-record-row b{color:var(--text)}
 #app.rock-training .run-actions button:disabled{opacity:.6}

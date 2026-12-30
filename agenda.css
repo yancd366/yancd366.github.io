@@ -3,7 +3,7 @@
 .agenda-title{display:flex;flex:1;align-items:baseline;gap:12px;min-width:0}
 .agenda-title h1{font-size:27px;font-weight:650;line-height:1.24;letter-spacing:-.04em;color:var(--text)}
 .agenda-title span{font-size:13px;color:var(--muted);white-space:nowrap}
-#app.rock-training:has(.agenda-home) .topbar .assistant-launch{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;min-height:44px;border:0;border-radius:24px;background:#202525;font-weight:550;color:var(--text)}
+#app.rock-training:has(.agenda-home) .topbar .assistant-launch{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;min-height:44px;border:0;border-radius:24px;background:var(--xd-tint,#202525);font-weight:550;color:var(--text)}
 #app.rock-training:has(.agenda-home) .content{padding-top:0}
 #app.rock-training .agenda-home{align-items:start;gap:40px}
 .agenda-home .primary-column,.agenda-home .right-column,.agenda-home .agenda-start{min-width:0}
@@ -18,7 +18,7 @@
 .agenda-week strong{font-weight:550;line-height:1.42;font-size:clamp(16px,5vw,21px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .agenda-days{display:flex;justify-content:space-between;gap:3px;min-width:133px;width:46%;max-width:232px;flex-shrink:0}
 .agenda-days span{display:grid;gap:7px;justify-items:center;font-size:11px;color:var(--muted)}
-.agenda-days i{border-radius:50%;width:16px;height:16px;display:grid;place-content:center;background:#2f3535}
+.agenda-days i{border-radius:50%;width:16px;height:16px;display:grid;place-content:center;background:var(--xd-track,#2f3535)}
 .agenda-days .now{color:var(--accent);font-weight:600}
 .agenda-days .now i{box-shadow:0 0 0 1px var(--accent)}
 .agenda-days .logged i{background:var(--accent);color:var(--accent-ink)}

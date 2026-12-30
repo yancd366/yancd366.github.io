@@ -190,7 +190,6 @@ function render(){
   $('#app').classList.toggle('collection-page',collection);
   $('#app').classList.add('rock-training');
   $('#app').dataset.page=page;
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content','#151819');
   if(page==='assistant'){
     fitAssistantComposer();
     const chat=$('.assistant-messages');
@@ -1900,6 +1899,11 @@ document.addEventListener('click',e=>{
   if(el.hasAttribute('data-all-specialties')){topicsUI.index();return;}
   if(el.hasAttribute('data-new-topic')){topicsUI.create();return;}
   if(el.dataset.memory){memories.detail(el.dataset.memory);return;}
+  if(el.dataset.action==='appearance'){
+    showModal('外观配色','<form id="appearance-form"><xd-theme-picker></xd-theme-picker>'+
+      '<div class="capture-submit-actions"><button type="button" class="primary full" data-action="close">完成</button></div></form>');
+    return;
+  }
   if(el.hasAttribute('data-issues')){corrections.history();return;}
   if(el.dataset.issueAt){corrections.edit({location:el.dataset.issueAt,knowledgeId:el.dataset.issueSource||null});return;}
   if(el.dataset.reviewDismiss){
